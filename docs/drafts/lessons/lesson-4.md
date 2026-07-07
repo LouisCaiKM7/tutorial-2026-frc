@@ -62,9 +62,9 @@ Total session length: **165 minutes**.
 | 4.3 | AutoBuilder Configuration: Holonomic vs. Differential | [LECTURE] | [0:30–0:50] | 20 min |
 | 4.4 | Install PathPlannerLib & Configure AutoBuilder | [HANDS-ON] | [0:50–1:15] | 25 min |
 | 4.5 | Break / Checkpoint | [BREAK/CHECKPOINT] | [1:15–1:25] | 10 min |
-| 4.6 | Following a Single Path | [LECTURE/DEMO] | [1:25–1:40] | 15 min |
+| 4.6 | Following a Single Path | [DEMO] | [1:25–1:40] | 15 min |
 | 4.7 | Author & Follow Your First Path in Sim | [HANDS-ON] | [1:40–2:05] | 25 min |
-| 4.8 | Chaining Autos, Named Commands, Event Markers & Pathfinding | [LECTURE/DEMO] | [2:05–2:25] | 20 min |
+| 4.8 | Chaining Autos, Named Commands, Event Markers & Pathfinding | [DEMO] | [2:05–2:25] | 20 min |
 | 4.9 | Build a Full Multi-Path Auto with Pathfinding Fallback | [HANDS-ON] | [2:25–2:45] | 20 min |
 
 Sum: 10+20+20+25+10+15+25+20+20 = **165 minutes**.
@@ -176,7 +176,7 @@ Sum: 10+20+20+25+10+15+25+20+20 = **165 minutes**.
 - Mentor circulates and confirms each student's `AutoBuilder.configure()` call compiles and the
   robot code boots in simulation without a `RobotConfig`-related exception before moving on.
 
-### Segment 4.6: Following a Single Path ([LECTURE/DEMO], 15 min)
+### Segment 4.6: Following a Single Path ([DEMO], 15 min)
 
 - **Lecture/demo talking points:**
   - `PathPlannerPath.fromPathFile("Path Name")` loads a path JSON authored in the GUI (deployed
@@ -217,7 +217,7 @@ Sum: 10+20+20+25+10+15+25+20+20 = **165 minutes**.
   shape with reasonable tracking error, and the auto command finishes (ends) cleanly with no
   exceptions printed to the console.
 
-### Segment 4.8: Chaining Autos, Named Commands, Event Markers & Pathfinding ([LECTURE/DEMO], 20 min)
+### Segment 4.8: Chaining Autos, Named Commands, Event Markers & Pathfinding ([DEMO], 20 min)
 
 - **Lecture/demo talking points:**
   - `NamedCommands.registerCommand("name", command)` registers a command under a string key.
