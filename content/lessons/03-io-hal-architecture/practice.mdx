@@ -1,15 +1,181 @@
 import { Callout } from "@/components/content/Callout";
 
-# IO/HAL Architecture & Whole-Robot Structure — Practice
+# IO Structure and Whole-Robot Programming — Practice
 
-<Callout type="info" title="Placeholder content">
-  TODO: port full hands-on content from `docs/drafts/lessons/lesson-3.md`, including
-  success criteria. This is the Lesson 3 coding agent's scope — see `AGENTS.md`.
+Use the WPILib Workbench panel below to write and run these exercises, and the AI
+assistant if you get stuck — it only knows what's been taught up to this section (see
+`ARCHITECTURE.md` §5). All three exercises continue from the same provided
+multi-subsystem scaffold: direct-hardware-call subsystems, including the Lesson-2-style
+closed-loop mechanism, with no IO classes yet.
+
+<Callout type="exercise" title="Exercise: write the IO interface + real implementation">
+  **Starter scaffold:** the provided multi-subsystem project with direct-hardware-call
+  subsystems (no IO classes exist yet), including the Lesson-2-style closed-loop
+  mechanism subsystem.
+
+  **Steps:**
+
+  1. Create the `XyzIO` interface for your mechanism (flywheel, arm, or elevator,
+     depending on your scaffold variant) with an `XyzIOInputs` static nested class
+     holding at minimum: applied voltage, current draw, and the primary control variable
+     (velocity or position).
+  2. Add `updateInputs(XyzIOInputs inputs)`, `setVoltage(double volts)`, and the
+     closed-loop setpoint method (`setVelocity`/`setPosition`) to the interface, each
+     with a default no-op body.
+  3. Create `XyzIOReal` implementing the interface, moving the existing vendor-object
+     construction and control calls from the subsystem into this class.
+  4. Update the subsystem class to take `XyzIO io` via constructor injection, store an
+     `inputs` instance, and call `io.updateInputs(inputs)` in `periodic()` before any
+     other logic.
+  5. Update `RobotContainer` to construct the subsystem with `new XyzIOReal(...)`.
+
+  **Success criteria:** the project builds (`./gradlew build` or VS Code "Build Robot
+  Code") with zero errors; deploying to real hardware (or running with hardware
+  attached, if available) produces identical behavior to the pre-refactor subsystem —
+  same command bindings, same closed-loop behavior. No sim implementation exists yet at
+  this checkpoint, so `RobotBase.isReal()` branching is not expected yet.
 </Callout>
 
-<Callout type="exercise" title="Exercise: refactor a subsystem into the IO pattern">
-  TODO: port the hands-on task list and success criteria.
+<Callout type="exercise" title="Exercise: write the sim implementation, wire into subsystem">
+  **Starter scaffold:** continues directly from the previous exercise (real IO
+  implementation in place).
+
+  **Steps:**
+
+  1. Create `XyzIOSim` implementing the same `XyzIO` interface, backed by the
+     appropriate WPILib physics sim class: `FlywheelSim` for a flywheel/shooter,
+     `SingleJointedArmSim` for an arm, `ElevatorSim` for an elevator, or `DCMotorSim` as
+     a generic fallback.
+  2. In `XyzIOSim.updateInputs`, call the sim object's `update(0.02)` (or use the
+     periodic loop's known dt) *then* populate the inputs fields from the sim object's
+     getters (e.g. `sim.getAngularVelocityRadPerSec()`).
+  3. Implement `setVoltage`/`setVelocity`/`setPosition` on the sim side to drive the
+     physics sim object (e.g. `sim.setInputVoltage(volts)`), matching the same
+     closed-loop behavior (PID/Motion Magic) as the real implementation. If the
+     subsystem's PID logic lives only in the subsystem or the real IO class, sim needs
+     equivalent handling — either a software PID controller run inside `XyzIOSim`, or,
+     for CTRE Phoenix 6, its simulation `SimState`. Check which pattern your scaffold
+     uses and follow its convention.
+  4. Wire `RobotContainer` to choose the implementation once:
+     `new Xyz(RobotBase.isReal() ? new XyzIOReal(...) : new XyzIOSim())`.
+  5. Launch simulation via the WPILib extension's "Simulate Robot Code" command, open
+     the Sim GUI, and command the mechanism (via a bound joystick button or the Sim
+     GUI's manual input) to confirm it moves.
+
+  **Success criteria:** with no robot/hardware attached, running
+  `WPILib: Simulate Robot Code` starts without errors; commanding the subsystem to a
+  velocity/position setpoint in the Sim GUI shows the simulated mechanism's telemetry
+  (velocity/position graph or dashboard value) approach and hold that setpoint,
+  mirroring the closed-loop behavior tuned in Lesson 2.
 </Callout>
 
-Use the WPILib Workbench panel below to write and run this exercise's code, and the AI
-assistant if you get stuck.
+<Callout type="info" title="Predict the graph">
+  Before you launch sim, sketch it out: given a step input (a velocity setpoint that
+  jumps from 0 to some target), which response curve do you expect from your current PID
+  gains — underdamped/overshooting, critically damped, overdamped/sluggish, or
+  diverging? Compare your sketch to what the Sim GUI actually shows once you command a
+  setpoint. This is the same overshoot/settling-time vocabulary from Lesson 2, now
+  visible without a physical robot.
+</Callout>
+
+<Callout type="exercise" title="Checkpoint: run in simulation">
+  Demonstrate your mechanism responding correctly in the Sim GUI (setpoint commanded →
+  simulated value converges) before moving on to the second subsystem. This is a hard
+  gate — if you're not there yet, keep working with mentor help rather than moving ahead.
+
+  **Verification checklist:**
+
+  1. Sim launches without exceptions in the console.
+  2. `RobotBase.isReal()` returns `false` and the `XyzIOSim` path is confirmed active
+     (add a temporary print or check via debugger/log if unsure).
+  3. Commanding a setpoint produces visible convergence in the Sim GUI or a graph, not a
+     flat line or divergence.
+
+  <Callout type="tip" title="Flat line at zero in the Sim GUI">
+    If the Sim GUI shows a flat line at zero when you command a setpoint, the most
+    common cause is that `RobotContainer` is still constructing the `...IOReal` variant
+    even though `RobotBase.isReal()` is false in simulation — double check the ternary.
+  </Callout>
+</Callout>
+
+<Callout type="exercise" title="Exercise: apply the IO pattern to a second subsystem + organize Constants">
+  **Starter scaffold:** the project as left at the end of the simulation checkpoint —
+  one subsystem fully IO-refactored with real + sim.
+
+  **Steps:**
+
+  1. Pick your scaffold's second subsystem (e.g. drivetrain, or a second mechanism) and
+     repeat the interface/inputs/real-impl/sim-impl/constructor-injection refactor from
+     the first two exercises.
+  2. Reorganize `Constants.java` into nested per-subsystem static classes (or
+     per-subsystem files, per your mentor's preference) so each subsystem's constants
+     are grouped and named consistently (`DriveConstants.kCanIdLeft`,
+     `FlywheelConstants.kFlywheelGearRatio`, etc.), updating references throughout the
+     project.
+  3. **Stretch goal**, if time remains: add a minimal `RobotState` class holding one
+     genuinely shared value (e.g. a boolean `isClimbing` flag or a shared heading) and
+     have one command read it.
+
+  **Success criteria:** the project builds cleanly; both subsystems now construct their
+  IO implementation based on `RobotBase.isReal()`; running in simulation shows both
+  mechanisms responding to commands; `Constants` no longer has one flat namespace of
+  unrelated fields — every constant lives under its owning subsystem's nested class/file.
+
+  <Callout type="tip" title="Refactor one subsystem at a time">
+    Refactor one subsystem completely (interface, real, sim, wiring) before starting the
+    second. Half-refactored subsystems are hard to debug because you can't tell if a bug
+    is in the IO split or the original logic.
+  </Callout>
+</Callout>
+
+## Common Pitfalls
+
+<Callout type="warning" title="Sim shows a flat line / mechanism doesn't move at all">
+  Almost always `RobotContainer` is still instantiating the `...IOReal` class regardless
+  of `RobotBase.isReal()`, or the ternary condition is inverted. Double-check the
+  constructor wiring line.
+</Callout>
+
+<Callout type="warning" title='"Cannot resolve symbol" after moving hardware construction into the IO class'>
+  It's easy to forget to remove the now-duplicate `TalonFX`/`SparkMax` field from the
+  subsystem class itself, or forget to update imports after moving code between files.
+</Callout>
+
+<Callout type="warning" title="Inputs appear to update in sim but the value is always zero or NaN">
+  Check that `sim.update(dt)` is actually being called inside `updateInputs` before
+  reading values from the sim object — a common mistake is reading sim state before
+  advancing the simulation timestep.
+</Callout>
+
+<Callout type="warning" title="PID/Motion Magic behaves differently (or not at all) in sim vs. real">
+  If closed-loop control lives inside the vendor's real hardware (e.g. TalonFX's onboard
+  Motion Magic), the sim implementation needs its own equivalent control loop — either a
+  software `PIDController` run inside `XyzIOSim`, or, for CTRE devices, driving the
+  `TalonFXSimState` correctly. The two implementations are not automatically equivalent
+  just because they share an interface.
+</Callout>
+
+<Callout type="warning" title="Constants reorganization breaks half the project's imports">
+  When splitting a flat `Constants` into nested classes, do it with an IDE-assisted
+  rename/refactor rather than manual find-and-replace, and rebuild immediately after each
+  subsystem's constants are moved rather than moving everything at once.
+</Callout>
+
+<Callout type="warning" title="Forgetting to call io.updateInputs(inputs) in periodic()">
+  If this line is missing or misplaced (e.g. called conditionally), the subsystem
+  silently reads stale data. It should be the first thing `periodic()` does,
+  unconditionally, every cycle.
+</Callout>
+
+<Callout type="warning" title='Desktop support not enabled, so "Simulate Robot Code" fails to start'>
+  Verify desktop support is enabled for the project (VS Code command palette →
+  "WPILib: Change Desktop Support Enabled Setting") before troubleshooting anything else
+  about the sim implementation itself.
+</Callout>
+
+<Callout type="warning" title="Confusing RobotBase.isReal() with DriverStation.isEnabled()">
+  The former distinguishes hardware vs. simulation (decided once, at startup, used for IO
+  selection); the latter distinguishes enabled vs. disabled robot state (changes
+  constantly during a match). Using the wrong one for IO selection leads to very
+  confusing bugs.
+</Callout>
