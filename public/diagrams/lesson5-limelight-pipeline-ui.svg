@@ -1,0 +1,53 @@
+<svg viewBox="0 0 800 420" xmlns="http://www.w3.org/2000/svg" font-family="system-ui, sans-serif">
+  <rect width="800" height="420" fill="#f8fafc"/>
+  <!-- browser chrome -->
+  <rect x="40" y="30" width="720" height="360" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+  <rect x="40" y="30" width="720" height="34" rx="8" fill="#e2e8f0"/>
+  <circle cx="60" cy="47" r="6" fill="#f87171"/>
+  <circle cx="80" cy="47" r="6" fill="#fbbf24"/>
+  <circle cx="100" cy="47" r="6" fill="#4ade80"/>
+  <text x="400" y="52" text-anchor="middle" font-size="12" fill="#334155">limelight.local:5801</text>
+
+  <!-- tabs -->
+  <rect x="56" y="76" width="110" height="28" rx="4" fill="#a78bfa"/>
+  <text x="111" y="95" text-anchor="middle" font-size="12" fill="#ffffff">Input</text>
+  <rect x="176" y="76" width="110" height="28" rx="4" fill="#e2e8f0"/>
+  <text x="231" y="95" text-anchor="middle" font-size="12" fill="#334155">Output</text>
+
+  <!-- fields -->
+  <text x="70" y="140" font-size="13" fill="#0f172a">Pipeline Type</text>
+  <rect x="230" y="122" width="220" height="26" rx="4" fill="#eef2ff" stroke="#a5b4fc"/>
+  <text x="240" y="140" font-size="12" fill="#3730a3">Fiducial Markers ▾</text>
+
+  <text x="70" y="180" font-size="13" fill="#0f172a">Resolution</text>
+  <rect x="230" y="162" width="220" height="26" rx="4" fill="#eef2ff" stroke="#a5b4fc"/>
+  <text x="240" y="180" font-size="12" fill="#3730a3">640 x 480 ▾</text>
+
+  <text x="70" y="220" font-size="13" fill="#0f172a">Tag Family</text>
+  <rect x="230" y="202" width="220" height="26" rx="4" fill="#eef2ff" stroke="#a5b4fc"/>
+  <text x="240" y="220" font-size="12" fill="#3730a3">AprilTag Classic 36h11 ▾</text>
+
+  <text x="70" y="260" font-size="13" fill="#0f172a">Tag Size (mm)</text>
+  <rect x="230" y="242" width="220" height="26" rx="4" fill="#eef2ff" stroke="#a5b4fc"/>
+  <text x="240" y="260" font-size="12" fill="#3730a3">165.1</text>
+
+  <!-- callouts pointing at fields -->
+  <line x1="470" y1="135" x2="560" y2="120" stroke="#f97316" stroke-width="1.5"/>
+  <text x="565" y="118" font-size="11" fill="#c2410c">Fiducial pipeline type</text>
+
+  <line x1="470" y1="175" x2="560" y2="170" stroke="#f97316" stroke-width="1.5"/>
+  <text x="565" y="173" font-size="11" fill="#c2410c">Higher res = better range,</text>
+  <text x="565" y="186" font-size="11" fill="#c2410c">lower framerate</text>
+
+  <line x1="470" y1="215" x2="560" y2="220" stroke="#f97316" stroke-width="1.5"/>
+  <text x="565" y="223" font-size="11" fill="#c2410c">36h11 = current FRC standard</text>
+
+  <line x1="470" y1="255" x2="560" y2="260" stroke="#f97316" stroke-width="1.5"/>
+  <text x="565" y="263" font-size="11" fill="#c2410c">Must match printed tag —</text>
+  <text x="565" y="276" font-size="11" fill="#c2410c">check current game manual</text>
+
+  <rect x="70" y="300" width="380" height="60" rx="4" fill="#f0fdf4" stroke="#4ade80"/>
+  <text x="80" y="318" font-size="11" fill="#166534">Exposure / Detector Downscale / Quality</text>
+  <text x="80" y="334" font-size="11" fill="#166534">Threshold sliders live below (not shown) —</text>
+  <text x="80" y="350" font-size="11" fill="#166534">tune while watching the live detection box.</text>
+</svg>
