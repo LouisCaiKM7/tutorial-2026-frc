@@ -1,17 +1,332 @@
 import { Callout } from "@/components/content/Callout";
+import { CodeBlock } from "@/components/content/CodeBlock";
+import { Diagram } from "@/components/content/Diagram";
 
-# IO/HAL Architecture & Whole-Robot Structure — Lecture
+# IO Structure and Whole-Robot Programming — Lecture
 
-<Callout type="info" title="Placeholder content">
-  TODO: port full lecture content from `docs/drafts/lessons/lesson-3.md`. This is the
-  Lesson 3 coding agent's scope — see `AGENTS.md`.
+Lesson 2 got one mechanism tuned and working with direct calls into a vendor motor
+controller. This lesson steps back from a single mechanism to a whole competitive robot
+codebase. You'll learn the **IO/HAL (hardware abstraction layer) pattern** used by modern
+competitive FRC teams — popularized by FRC 6328's AdvantageKit, but useful with or without
+AdvantageKit itself. Every subsystem talks to hardware only through a small interface
+(`XyzIO`), a companion "inputs" struct (`XyzIOInputs`) refreshed once per loop via
+`updateInputs()`, and one or more concrete implementations (real hardware, physics
+simulation, and — in advanced setups — log replay). The payoff: a whole robot's worth of
+subsystems become independently unit-testable, simulatable without a physical robot in the
+room, and swappable between "real" and "sim" with zero changes to command logic.
+
+By the end of today you'll refactor the Lesson 2 closed-loop subsystem into this pattern,
+and use the same shape to organize a multi-subsystem project's `Constants` and shared
+robot-wide state. The exact `DriveIO`/`DriveIOInputs` shape built here is what Lesson 4
+hands to a PathPlannerLib autonomous routine, and what Lesson 5's `VisionIO` will mirror
+structurally.
+
+## 3.1 Why direct hardware calls don't scale
+
+Recall Lesson 2's subsystem: it calls `talonFX.setControl(...)` or
+`sparkClosedLoopController.setReference(...)` directly, inside subsystem methods. That's
+fine for one mechanism learned in isolation — it breaks down at whole-robot scale, for
+three concrete reasons:
+
+1. **You can't unit-test subsystem logic** without a roboRIO, or a simulated hardware
+   object physically constructed inside the subsystem.
+2. **Swapping "am I on hardware or in sim" requires `if (RobotBase.isReal())` branches**
+   sprinkled through every subsystem, instead of decided in one place.
+3. **Logging/replay tooling (AdvantageKit-style) needs every piece of hardware-derived
+   data to flow through one chokepoint** so it can be recorded — direct calls scattered
+   through command logic can't be intercepted.
+
+<Diagram
+  src="/diagrams/lesson3-before-direct-hardware.svg"
+  alt="A Subsystem box with an arrow directly into a TalonFX/SparkMax box, and a disconnected Simulation box with a red X"
+  caption="Direct hardware calls have no seam for sim/replay to plug into."
+/>
+
+<Callout type="tip" title="Analogy: the recipe and the pantry">
+  A subsystem that calls the motor controller directly is like a recipe that says "reach
+  into whichever fridge is physically in front of you" — it works in your kitchen, but
+  hand it to someone with a different fridge (sim) or ask them to replay yesterday's
+  shopping trip (log replay) and the recipe breaks. An IO interface is the recipe saying
+  "get ingredients from `pantry.getEggs()`" — the pantry can be a real fridge, a mock, or
+  a replay of what was in the fridge last Tuesday.
 </Callout>
 
-## The IO interface pattern
+<Callout type="warning" title="Misconception: this is only for advanced logging setups">
+  "This is only useful for teams doing advanced logging/AdvantageKit, so we don't need
+  it." Push back on that: the IO split pays for itself the moment you want simulation to
+  work well for *any* subsystem — which is true for every team building autonomous
+  (Lesson 4). You don't need to adopt AdvantageKit's logging framework to benefit from the
+  interface-and-swap pattern itself.
+</Callout>
 
-TODO: port the interface + real/sim/replay implementation content, with a diff-highlighted
-`<CodeBlock>` showing the before/after refactor.
+By the end of this session, the Lesson 2 subsystem will take an `XyzIO` in its
+constructor instead of constructing a `TalonFX`/`SparkMax` itself, and `RobotContainer`
+will decide real-vs-sim in exactly one place.
 
-## Whole-robot organization
+## 3.2 The IO pattern: interface, inputs, updateInputs
 
-TODO: port the multi-subsystem, centralized-constants content.
+There are three pieces to this pattern, illustrated here with a flywheel:
+
+1. **`XyzIOInputs`** — a small class (or `@AutoLog`-annotated class, if using
+   AdvantageKit's logging) with plain public fields for every piece of data the
+   subsystem reads from hardware: `velocityRadPerSec`, `appliedVolts`, `currentAmps`,
+   `positionRad`, etc.
+2. **`XyzIO` interface** — declares `void updateInputs(XyzIOInputs inputs)` (fills in the
+   inputs struct from whatever hardware/sim backs this implementation) plus any output
+   methods the subsystem needs, e.g. `void setVoltage(double volts)`,
+   `void setVelocity(double radPerSec)`. Every method gets a **default (no-op) body** in
+   the interface, so implementations only override what they actually support.
+3. **Implementations** — `XyzIOReal` wraps the vendor object (`TalonFX`, `SparkMax`) and,
+   in `updateInputs`, reads its sensors into the fields; `XyzIOSim` wraps a WPILib physics
+   sim object (`DCMotorSim`/`FlywheelSim`/`DifferentialDrivetrainSim`) and does the same
+   from simulated state.
+
+<CodeBlock language="java" filename="FlywheelIO.java">
+{`public interface FlywheelIO {
+  class FlywheelIOInputs {
+    public double velocityRadPerSec = 0.0;
+    public double appliedVolts = 0.0;
+    public double currentAmps = 0.0;
+  }
+
+  /** Fills in the inputs object from whatever hardware/sim backs this implementation. */
+  default void updateInputs(FlywheelIOInputs inputs) {}
+
+  /** Open-loop voltage output. No-op by default. */
+  default void setVoltage(double volts) {}
+
+  /** Closed-loop velocity setpoint. No-op by default. */
+  default void setVelocity(double velocityRadPerSec) {}
+}`}
+</CodeBlock>
+
+The subsystem's new shape: it holds an `XyzIO io` and an
+`XyzIOInputs inputs = new XyzIOInputs()` field, calls `io.updateInputs(inputs)` once per
+`periodic()`, and reads `inputs.velocityRadPerSec` etc. for all subsequent logic — **never
+reaching back into `io` for raw sensor reads outside of `updateInputs`.** The
+constructor-injection wiring lives in `RobotContainer`:
+`new Flywheel(RobotBase.isReal() ? new FlywheelIOReal(...) : new FlywheelIOSim())` — this
+is the *one* place hardware-vs-sim is decided for that subsystem.
+
+<Diagram
+  src="/diagrams/lesson3-after-io-pattern.svg"
+  alt="Subsystem box connecting to an XyzIO interface box, forking into XyzIOReal, XyzIOSim, and a greyed-out optional XyzIOReplay box, each feeding a shared XyzIOInputs box that feeds back into Subsystem"
+  caption="The single chokepoint: every implementation fills the same inputs struct via updateInputs()."
+/>
+
+<Callout type="tip" title="Default no-op methods">
+  Give every IO interface method a default no-op body
+  (`default void setVoltage(double volts) {}`). That way a sim or replay implementation
+  that doesn't support a given output simply does nothing, instead of every
+  implementation being forced to implement every method.
+</Callout>
+
+<Callout type="tip" title="Analogy: the dashboard cluster">
+  The inputs struct is like a dashboard cluster in a car — the engine (real hardware) or
+  a driving simulator (sim) both agree to fill in the same speedometer/fuel-gauge/
+  tachometer readout format, and the driver (subsystem logic) only ever looks at the
+  dashboard, never pops the hood mid-drive.
+</Callout>
+
+<Callout type="warning" title="Misconception: sim must perfectly match real physics">
+  Sim does not need to perfectly match real robot physics. It needs to be close enough to
+  validate your command logic and control tuning direction — not to be a bit-perfect
+  digital twin. Does your PID overshoot? Does your command sequence finish in a sane
+  amount of time? That's what sim is for.
+</Callout>
+
+One extension worth knowing about (not required today): AdvantageKit's `@AutoLog`
+annotation codegens `toLog`/`fromLog` for the inputs class, so a third implementation,
+"replay," can feed inputs from a recorded log file instead of live hardware or sim — same
+interface, third implementation, zero subsystem changes.
+
+## 3.3 Live demo: refactoring a subsystem to IO
+
+Follow along as the mentor refactors the scaffold's existing closed-loop subsystem (e.g.
+`Flywheel.java`), which currently constructs a `TalonFX` directly in its constructor and
+calls `setControl` directly in a `setVelocity` method.
+
+1. Create `FlywheelIO.java` — the interface with a `FlywheelIOInputs` inner/nested class
+   (fields: `velocityRadPerSec`, `appliedVolts`, `currentAmps`) and methods
+   `updateInputs`, `setVoltage`, `setVelocity` (all default no-op), as above.
+2. Create `FlywheelIOReal.java` implementing `FlywheelIO` — the constructor takes a CAN
+   ID and builds the `TalonFX` internally; `updateInputs` reads
+   `getVelocity().getValueAsDouble()` etc. into the passed-in inputs object.
+3. Edit `Flywheel.java` (the subsystem) to accept a `FlywheelIO io` constructor argument
+   instead of building hardware itself, add an `inputs` field, and call
+   `io.updateInputs(inputs)` at the top of `periodic()`.
+4. Update `RobotContainer` to pass `new FlywheelIOReal(Constants.FLYWHEEL_CAN_ID)` into
+   the subsystem constructor.
+
+<CodeBlock language="java" filename="FlywheelIOReal.java">
+{`public class FlywheelIOReal implements FlywheelIO {
+  private final TalonFX talon;
+
+  public FlywheelIOReal(int canId) {
+    talon = new TalonFX(canId);
+    // configure() with the same TalonFXConfiguration used in Lesson 2 goes here.
+  }
+
+  @Override
+  public void updateInputs(FlywheelIOInputs inputs) {
+    inputs.velocityRadPerSec = talon.getVelocity().getValueAsDouble() * 2 * Math.PI;
+    inputs.appliedVolts = talon.getMotorVoltage().getValueAsDouble();
+    inputs.currentAmps = talon.getStatorCurrent().getValueAsDouble();
+  }
+
+  @Override
+  public void setVoltage(double volts) {
+    talon.setControl(new VoltageOut(volts));
+  }
+
+  @Override
+  public void setVelocity(double velocityRadPerSec) {
+    talon.setControl(new MotionMagicVelocityVoltage(velocityRadPerSec / (2 * Math.PI)));
+  }
+}`}
+</CodeBlock>
+
+Here's the subsystem itself, before and after the refactor:
+
+<CodeBlock language="java" filename="Flywheel.java" diff>
+{`- public class Flywheel extends SubsystemBase {
+-   private final TalonFX talon = new TalonFX(Constants.FLYWHEEL_CAN_ID);
+- 
+-   public void setVelocity(double radPerSec) {
+-     talon.setControl(new MotionMagicVelocityVoltage(radPerSec / (2 * Math.PI)));
+-   }
+- 
+-   @Override
+-   public void periodic() {
+-     // logic read talon getters directly, wherever needed
+-   }
+- }
++ public class Flywheel extends SubsystemBase {
++   private final FlywheelIO io;
++   private final FlywheelIOInputs inputs = new FlywheelIOInputs();
++ 
++   public Flywheel(FlywheelIO io) {
++     this.io = io;
++   }
++ 
++   public void setVelocity(double radPerSec) {
++     io.setVelocity(radPerSec);
++   }
++ 
++   @Override
++   public void periodic() {
++     io.updateInputs(inputs);
++     // all subsequent logic reads inputs.velocityRadPerSec, never the io/talon directly
++   }
++ }`}
+</CodeBlock>
+
+At this checkpoint the robot behaves **identically to before** — this step is a pure
+refactor with no behavior change, which is exactly what makes it safe to do to a
+competition codebase mid-season. You'll do steps 1-4 yourself in the hands-on block next.
+
+## 3.8 Whole-robot structure: Constants, RobotState, multi-subsystem layout
+
+Zoom out from one subsystem to the whole project:
+
+<Diagram
+  src="/diagrams/lesson3-project-file-tree.svg"
+  alt="Folder tree showing Robot.java, RobotContainer.java, Constants.java, RobotState.java, a subsystems folder with drive and flywheel packages each containing IO classes, and a commands folder"
+  caption="Each subsystem package owns its IO interface, real impl, sim impl, and subsystem class."
+/>
+
+**Constants organization.** For a multi-subsystem project, one flat `Constants` class
+becomes unwieldy. Use nested static classes per subsystem (`Constants.DriveConstants`,
+`Constants.FlywheelConstants`), or, for larger codebases, one constants file per
+subsystem package. Constants are compile-time values (CAN IDs, gear ratios, PID gains as
+a starting point) — not runtime-tunable values, which belong on a dashboard
+(`SmartDashboard`/`Shuffleboard`/AdvantageKit's `LoggedTunableNumber`); that's a topic to
+flag, not deep-dive today.
+
+<CodeBlock language="java" filename="Constants.java">
+{`public final class Constants {
+  public static final class DriveConstants {
+    public static final int kLeftMotorId = 1;
+    public static final int kRightMotorId = 2;
+    public static final double kTrackWidthMeters = 0.6;
+  }
+
+  public static final class FlywheelConstants {
+    public static final int kMotorId = 10;
+    public static final double kGearRatio = 1.0;
+    public static final double kP = 0.1;
+  }
+}`}
+</CodeBlock>
+
+**RobotState / robot-wide state.** Introduce (without over-engineering it) the idea of a
+small class or enum holding cross-subsystem state that multiple subsystems or commands
+need to agree on — e.g. "are we currently in climb mode," or a shared robot pose.
+Contrast this with keeping all state local to each subsystem: robot state is for things
+that are genuinely shared, not a dumping ground.
+
+Sim-vs-real selection for a whole robot typically happens once, in `RobotContainer`'s
+constructor, per subsystem, using `RobotBase.isReal()` (or `Robot.isReal()` /
+`Robot.isSimulation()`).
+
+<CodeBlock language="java" filename="RobotContainer.java (excerpt)">
+{`flywheel = new Flywheel(
+    RobotBase.isReal()
+        ? new FlywheelIOReal(Constants.FlywheelConstants.kMotorId)
+        : new FlywheelIOSim());`}
+</CodeBlock>
+
+<Callout type="tip" title="Analogy: labeled drawers and the shop whiteboard">
+  `Constants` nested by subsystem is like labeled drawers in a shop's toolbox rather than
+  one giant bin — anyone on the team can find the drivetrain's gear ratio without reading
+  the whole file. `RobotState` is the shop's whiteboard — used for the few things
+  everyone in the shop needs to see, not for every individual tool's location.
+</Callout>
+
+<Callout type="warning" title="Misconception: every subsystem needs RobotState">
+  "Every subsystem needs to read/write RobotState." Most subsystems need zero shared
+  state — reach for `RobotState` only when two or more independent subsystems/commands
+  genuinely need to coordinate (e.g. drivetrain heading feeding a turret subsystem's
+  targeting math). Overusing shared state re-creates the "everything is global" problem
+  command-based was designed to avoid.
+</Callout>
+
+This exact `DriveIO`/`DriveIOInputs` shape, once built for the drivetrain, is what Lesson
+4 hands to a PathPlannerLib `AutoBuilder` — the trajectory follower just calls the same
+subsystem/IO methods the joystick-driven teleop commands already call. Lesson 5's
+`VisionIO` will look structurally identical: an interface, an inputs struct with fields
+like `hasTarget`/`txDegrees`/`estimatedPoseMeters`, a real implementation
+(NetworkTables/Limelight), and a sim implementation.
+
+## 3.10 Wrap-up: simulation-first philosophy
+
+The IO pattern isn't about following a trend — it directly buys three things competitive
+teams need: subsystems testable without hardware, sim/real parity so bugs get caught
+before a robot is on the field, and (if a team later adopts full logging) drop-in log
+replay debugging.
+
+<Callout type="tip" title="Simulation-first">
+  Validate logic in sim before it ever touches a real robot — field/hardware time is the
+  scarcest resource on a competitive team.
+</Callout>
+
+Lesson 4 previews next: the drivetrain's `DriveIO`/`DriveIOSim` built (or extended) from
+today's pattern is exactly what a PathPlannerLib autonomous routine will drive in
+simulation, with no field or physical robot required to iterate on autos.
+
+A common question: **do we have to use AdvantageKit to do this?** No — the
+IO-interface-and-swap pattern is plain Java/WPILib and works standalone; AdvantageKit
+adds optional logging/replay on top of the same shape.
+
+## Reference Links
+
+- [AdvantageKit — IO Interfaces](https://docs.advantagekit.org/data-flow/recording-inputs/io-interfaces/) — the canonical write-up of the exact IO interface / inputs / `updateInputs` pattern taught in this lesson; consult when writing `XyzIO`/`XyzIOInputs` scaffolding.
+- [AdvantageKit — What is AdvantageKit?](https://docs.advantagekit.org/getting-started/what-is-advantagekit/) — background/motivation if you're wondering why this pattern exists beyond "because a mentor said so."
+- [AdvantageKit — Differential Drive Template](https://docs.advantagekit.org/getting-started/template-projects/diff-drive-template/) — a full reference project showing `DriveIO` structured for a differential drivetrain; useful when extending to Lesson 4.
+- [AdvantageScope](https://docs.advantagescope.org/) — the companion telemetry/log-viewing app; useful once you want to visualize simulated or logged subsystem data beyond the basic Sim GUI.
+- [WPILib — Introduction to Robot Simulation](https://docs.wpilib.org/en/stable/docs/software/wpilib-tools/robot-simulation/introduction.html) — how to enable desktop support and launch `Simulate Robot Code`; needed before the sim hands-on will work.
+- [WPILib — Physics Simulation with WPILib](https://docs.wpilib.org/en/stable/docs/software/wpilib-tools/robot-simulation/physics-sim.html) — reference for `FlywheelSim`, `SingleJointedArmSim`, `ElevatorSim`, `DCMotorSim`, `DifferentialDrivetrainSim` used inside `XyzIOSim` implementations.
+- [WPILib — Structuring a Command-Based Robot Project](https://docs.wpilib.org/en/stable/docs/software/commandbased/structuring-command-based-project.html) — the baseline project layout this lesson extends with `subsystems/<name>/` packages containing IO classes.
+- [WPILib — Organizing Command-Based Robot Projects](https://docs.wpilib.org/en/stable/docs/software/commandbased/organizing-command-based.html) — additional guidance on package layout for larger, multi-subsystem projects.
+- [CTRE Phoenix 6 — Introduction to Simulation](https://v6.docs.ctr-electronics.com/en/stable/docs/api-reference/simulation/simulation-intro.html) — `SimState` API for TalonFX-based `XyzIOSim` implementations, if your scaffold uses CTRE hardware.
+- [REV — Simulation Getting Started (REVLib)](https://docs.revrobotics.com/revlib/spark/sim/simulation-getting-started) — SPARK MAX/Flex `Sim` classes and `.iterate()` usage, if your scaffold uses REV hardware.

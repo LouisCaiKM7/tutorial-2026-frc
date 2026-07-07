@@ -1,0 +1,21 @@
+<svg viewBox="0 0 620 380" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">
+  <title id="title">Whole-robot project file tree</title>
+  <desc id="desc">Folder tree: src/main/java/frc/robot containing Robot.java, RobotContainer.java, Constants.java, RobotState.java, a subsystems folder with drive and flywheel packages each containing IO classes, and a commands folder.</desc>
+  <rect width="620" height="380" rx="8" fill="#0f172a" />
+  <g fill="#e2e8f0" font-size="15">
+    <text x="20" y="30">src/main/java/frc/robot/</text>
+    <text x="40" y="55" fill="#93c5fd">Robot.java</text>
+    <text x="40" y="78" fill="#93c5fd">RobotContainer.java</text>
+    <text x="40" y="101" fill="#93c5fd">Constants.java</text>
+    <text x="40" y="124" fill="#93c5fd">RobotState.java</text>
+    <text x="150" y="124" fill="#64748b" font-size="12">(optional, shared robot-wide state)</text>
+    <text x="40" y="152" fill="#fbbf24">subsystems/</text>
+    <text x="60" y="175" fill="#a7f3d0">drive/</text>
+    <text x="80" y="196" fill="#e2e8f0" font-size="13">DriveIO.java  DriveIOReal.java  DriveIOSim.java  Drive.java</text>
+    <text x="60" y="222" fill="#a7f3d0">flywheel/</text>
+    <text x="80" y="243" fill="#e2e8f0" font-size="13">FlywheelIO.java  FlywheelIOReal.java  FlywheelIOSim.java  Flywheel.java</text>
+    <text x="40" y="271" fill="#fbbf24">commands/</text>
+    <text x="60" y="292" fill="#64748b" font-size="13">...</text>
+  </g>
+  <text x="20" y="345" fill="#94a3b8" font-size="13">Each subsystem package owns its IO interface, real impl, sim impl, and subsystem class.</text>
+</svg>
