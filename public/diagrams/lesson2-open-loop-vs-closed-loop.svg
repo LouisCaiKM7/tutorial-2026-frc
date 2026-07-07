@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 380" role="img" aria-labelledby="ol-cl-title ol-cl-desc" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+  <title id="ol-cl-title">Open-loop vs. closed-loop control block diagram</title>
+  <desc id="ol-cl-desc">Open-loop: setpoint feeds a controller which drives a motor which drives a mechanism, with no path back. Closed-loop: the same chain, plus a sensor on the mechanism that feeds a measured value back to the controller.</desc>
+
+  <rect x="0" y="0" width="900" height="380" fill="#fcfcfb" />
+
+  <!-- Panel titles -->
+  <text x="220" y="34" text-anchor="middle" font-size="18" font-weight="600" fill="#0b0b0b">Open-Loop</text>
+  <text x="680" y="34" text-anchor="middle" font-size="18" font-weight="600" fill="#0b0b0b">Closed-Loop</text>
+
+  <!-- divider -->
+  <line x1="450" y1="55" x2="450" y2="360" stroke="#e1e0d9" stroke-width="1.5" />
+
+  <!-- ===== Open-loop panel ===== -->
+  <g>
+    <!-- boxes -->
+    <rect x="20" y="150" width="110" height="56" rx="6" fill="#fcfcfb" stroke="#52514e" stroke-width="2"/>
+    <text x="75" y="183" text-anchor="middle" font-size="13" fill="#0b0b0b">Setpoint</text>
+
+    <rect x="165" y="150" width="120" height="56" rx="6" fill="#fcfcfb" stroke="#52514e" stroke-width="2"/>
+    <text x="225" y="183" text-anchor="middle" font-size="13" fill="#0b0b0b">Controller</text>
+
+    <rect x="320" y="150" width="100" height="56" rx="6" fill="#fcfcfb" stroke="#52514e" stroke-width="2"/>
+    <text x="370" y="176" text-anchor="middle" font-size="13" fill="#0b0b0b">Motor</text>
+    <text x="370" y="192" text-anchor="middle" font-size="11" fill="#52514e">(% output)</text>
+
+    <!-- forward arrows -->
+    <line x1="130" y1="178" x2="163" y2="178" stroke="#0b0b0b" stroke-width="2" marker-end="url(#arrowOL)"/>
+    <line x1="285" y1="178" x2="318" y2="178" stroke="#0b0b0b" stroke-width="2" marker-end="url(#arrowOL)"/>
+
+    <text x="220" y="260" text-anchor="middle" font-size="12" fill="#eb6834" font-weight="600">No feedback path</text>
+    <text x="220" y="278" text-anchor="middle" font-size="11" fill="#52514e">actual speed is never measured or corrected</text>
+
+    <text x="220" y="240" text-anchor="middle" font-size="20" fill="#eb6834">✕</text>
+  </g>
+
+  <!-- ===== Closed-loop panel ===== -->
+  <g transform="translate(450,0)">
+    <rect x="20" y="150" width="110" height="56" rx="6" fill="#fcfcfb" stroke="#0b0b0b" stroke-width="2"/>
+    <text x="75" y="183" text-anchor="middle" font-size="13" fill="#0b0b0b">Setpoint</text>
+
+    <rect x="165" y="150" width="120" height="56" rx="6" fill="#fcfcfb" stroke="#0b0b0b" stroke-width="2"/>
+    <text x="225" y="176" text-anchor="middle" font-size="13" fill="#0b0b0b">Controller</text>
+    <text x="225" y="192" text-anchor="middle" font-size="11" fill="#52514e">(PID)</text>
+
+    <rect x="320" y="150" width="100" height="56" rx="6" fill="#fcfcfb" stroke="#0b0b0b" stroke-width="2"/>
+    <text x="370" y="183" text-anchor="middle" font-size="13" fill="#0b0b0b">Motor</text>
+
+    <rect x="20" y="260" width="400" height="56" rx="6" fill="#fcfcfb" stroke="#0b0b0b" stroke-width="2"/>
+    <text x="220" y="293" text-anchor="middle" font-size="13" fill="#0b0b0b">Mechanism + Sensor (encoder)</text>
+
+    <!-- forward arrows -->
+    <line x1="130" y1="178" x2="163" y2="178" stroke="#0b0b0b" stroke-width="2" marker-end="url(#arrowCL)"/>
+    <line x1="285" y1="178" x2="318" y2="178" stroke="#0b0b0b" stroke-width="2" marker-end="url(#arrowCL)"/>
+    <line x1="370" y1="206" x2="370" y2="258" stroke="#0b0b0b" stroke-width="2" marker-end="url(#arrowCL)"/>
+
+    <!-- feedback arrow (accent) -->
+    <path d="M 20 288 L -30 288 L -30 178 L 18 178" fill="none" stroke="#2a78d6" stroke-width="2.5" marker-end="url(#arrowFeedback)"/>
+    <text x="-30" y="235" text-anchor="middle" font-size="12" fill="#1c5cab" font-weight="600" transform="rotate(-90 -30 235)">measured value (feedback)</text>
+  </g>
+
+  <defs>
+    <marker id="arrowOL" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+      <path d="M0,0 L8,4 L0,8 Z" fill="#0b0b0b"/>
+    </marker>
+    <marker id="arrowCL" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+      <path d="M0,0 L8,4 L0,8 Z" fill="#0b0b0b"/>
+    </marker>
+    <marker id="arrowFeedback" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+      <path d="M0,0 L8,4 L0,8 Z" fill="#2a78d6"/>
+    </marker>
+  </defs>
+
+  <text x="450" y="350" text-anchor="middle" font-size="11" fill="#898781">Placeholder diagram — polish pass pending</text>
+</svg>

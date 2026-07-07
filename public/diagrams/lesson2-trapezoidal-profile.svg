@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 420" role="img" aria-labelledby="trap-title trap-desc" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+  <title id="trap-title">Trapezoidal Motion Magic velocity profile</title>
+  <desc id="trap-desc">Velocity vs. time graph shaped like a trapezoid: velocity ramps up during acceleration, holds flat at cruise velocity, then ramps down during deceleration to arrive at the target at zero velocity. The area under the curve is the distance traveled, i.e. position.</desc>
+
+  <rect x="0" y="0" width="820" height="420" fill="#fcfcfb"/>
+
+  <text x="40" y="34" font-size="18" font-weight="600" fill="#0b0b0b">Motion Magic trapezoidal profile</text>
+  <text x="40" y="54" font-size="12" fill="#52514e">Commanded velocity vs. time for one profiled move</text>
+
+  <!-- plot area: x 60..760, y 90..340 -->
+  <g stroke="#e1e0d9" stroke-width="1">
+    <line x1="60" y1="340" x2="760" y2="340"/>
+    <line x1="60" y1="260" x2="760" y2="260"/>
+    <line x1="60" y1="180" x2="760" y2="180"/>
+    <line x1="60" y1="100" x2="760" y2="100"/>
+  </g>
+
+  <line x1="60" y1="340" x2="760" y2="340" stroke="#c3c2b7" stroke-width="1.5"/>
+  <line x1="60" y1="80" x2="60" y2="340" stroke="#c3c2b7" stroke-width="1.5"/>
+  <text x="410" y="378" text-anchor="middle" font-size="13" fill="#52514e">Time</text>
+  <text x="26" y="210" text-anchor="middle" font-size="13" fill="#52514e" transform="rotate(-90 26 210)">Velocity</text>
+
+  <!-- cruise velocity reference line -->
+  <line x1="60" y1="120" x2="760" y2="120" stroke="#898781" stroke-width="1" stroke-dasharray="5 5"/>
+
+  <!-- trapezoid fill -->
+  <path d="M 100 340 L 300 120 L 520 120 L 720 340 Z" fill="#2a78d6" fill-opacity="0.12" stroke="none"/>
+  <!-- trapezoid outline -->
+  <path d="M 100 340 L 300 120 L 520 120 L 720 340" fill="none" stroke="#2a78d6" stroke-width="3" stroke-linejoin="round"/>
+
+  <!-- phase divider ticks -->
+  <line x1="300" y1="100" x2="300" y2="340" stroke="#e1e0d9" stroke-width="1" stroke-dasharray="3 4"/>
+  <line x1="520" y1="100" x2="520" y2="340" stroke="#e1e0d9" stroke-width="1" stroke-dasharray="3 4"/>
+
+  <!-- direct labels per phase -->
+  <text x="185" y="245" text-anchor="middle" font-size="13" fill="#1c5cab" font-weight="600">Acceleration</text>
+  <text x="410" y="105" text-anchor="middle" font-size="13" fill="#1c5cab" font-weight="600">Cruise velocity</text>
+  <text x="630" y="245" text-anchor="middle" font-size="13" fill="#1c5cab" font-weight="600">Deceleration</text>
+
+  <text x="100" y="358" text-anchor="middle" font-size="11" fill="#898781">start</text>
+  <text x="720" y="358" text-anchor="middle" font-size="11" fill="#898781">target reached, v=0</text>
+
+  <text x="410" y="400" text-anchor="middle" font-size="11" fill="#52514e" font-style="italic">Area under the curve = distance traveled (position)</text>
+</svg>

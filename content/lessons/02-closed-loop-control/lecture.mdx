@@ -1,20 +1,373 @@
 import { Callout } from "@/components/content/Callout";
+import { CodeBlock } from "@/components/content/CodeBlock";
+import { Diagram } from "@/components/content/Diagram";
 
 # Closed-Loop Control — Lecture
 
-<Callout type="info" title="Placeholder content">
-  TODO: port full lecture content from `docs/drafts/lessons/lesson-2.md`. This is the
-  Lesson 2 coding agent's scope — see `AGENTS.md`.
+Lesson 1 got a subsystem moving with raw percent-output ("open-loop") control — push a
+joystick, the motor spins proportionally, and nothing more. Today we make a mechanism hit
+and hold a *specific* velocity or position on its own, using PID control and CTRE's Motion
+Magic trapezoidal profiling, via both REV (SPARK MAX/Flex) and CTRE (TalonFX/Phoenix 6)
+motor controller APIs. This is the single most load-bearing skill in competitive FRC
+programming: nearly every mechanism on a real robot — drivetrain, arm, elevator, shooter,
+turret — is ultimately "make this thing go to/hold X," and closed-loop control is how. It
+also sets up Lesson 4 directly: autonomous path following is closed-loop control where the
+setpoint comes from a trajectory sampler instead of a human driver or programmer — the
+PID/Motion Magic intuition built here is reused, not replaced, later in the course.
+
+## Welcome back + why open-loop isn't enough
+
+Before anything else: today's scaffold swaps Lesson 1's `PWMSparkMax` motor controller for
+a CAN-based `TalonFX`/`SparkMax`. This is a deliberate, called-out change, not a correction
+of Lesson 1. Lesson 1 used PWM specifically because it needs zero CAN bus/vendor
+configuration to get something moving in sim on day one. Closed-loop PID and Motion
+Magic/MAXMotion both run *onboard* a CAN-based smart motor controller, not over PWM — so
+this lesson's scaffold swaps the subsystem's motor controller field from `PWMSparkMax` to a
+CAN-based `TalonFX`/`SparkMax` object, with everything else about the subsystem/command
+shape unchanged. PWM was the right choice for Lesson 1's goal; CAN is the right choice for
+this lesson's goal.
+
+Recap: in Lesson 1 we wrote `setOutput(percent)` — the motor spins at whatever speed the
+battery, friction, and load happen to produce for that percent output. That's
+**open-loop**: no feedback, no correction.
+
+Here's the concrete problem that motivates the whole lesson: you command 50% output on a
+shooter wheel. As the battery sags over a match, or as a different game piece adds drag,
+50% produces a *different* actual RPM each time. If shooter RPM determines shot distance,
+that's a miss.
+
+**Closed-loop control** means continuously measuring the actual output (velocity,
+position), comparing it to a desired setpoint, and adjusting the command based on the
+error, every loop iteration (every ~20ms on a `TimedRobot`).
+
+<Callout type="tip" title="Analogy: cruise control">
+  You don't hold the gas pedal at a fixed position going uphill and downhill — the car (or
+  you) constantly senses actual speed vs. desired speed and adjusts throttle. That's a
+  closed loop. Open-loop would be "hold the pedal at exactly 40% forever," regardless of
+  hills.
 </Callout>
 
-## Why closed-loop control
+<Callout type="warning" title="Misconception: closed-loop control always runs on the roboRIO">
+  Modern motor controllers (TalonFX, SPARK MAX/Flex) run the PID loop *on the motor
+  controller itself* at a much higher rate than the roboRIO's main loop — the roboRIO just
+  sends a setpoint. Keep this in mind as the API discussion below unfolds: `setVelocity()`
+  and `setPosition()` are handing off a target, not looping a `while` block on your code.
+</Callout>
 
-TODO: port the PID intuition-building content and misconception callouts.
+<Diagram
+  src="/diagrams/lesson2-open-loop-vs-closed-loop.svg"
+  alt="Block diagram comparing open-loop control (setpoint to controller to motor to mechanism, no feedback) with closed-loop control (the same chain, plus a sensor feeding a measured value back to the controller)"
+  caption="Open-loop vs. closed-loop: the feedback arrow from mechanism sensor back to the controller is the entire difference."
+/>
 
-## Tuning PID on a simulated mechanism
+## PID intuition from first principles
 
-TODO: port the live-tuning demo script and code snippets.
+Build up P, I, and D one at a time — each has an intuition, a formula, and a failure mode.
 
-## CTRE Motion Magic profiling
+**P (Proportional)** — output contribution = `kP * error`, where `error = setpoint -
+measurement`. The farther off you are, the harder you push back toward the target.
+- Too small: sluggish, never quite gets there fast.
+- Too large: overshoots and oscillates — think of overcorrecting a steering wheel.
 
-TODO: port the trapezoidal-profiling content.
+**I (Integral)** — output contribution = `kI * (running sum of error over time)`. Its job
+is to eliminate the steady-state error that pure P leaves behind — for example, an arm that
+P-control alone can't quite hold up against gravity always has a small residual error, and
+I "remembers" that persistent error and keeps nudging.
+
+<Callout type="warning" title="Integral windup">
+  If the mechanism is physically stuck — hits a hard stop, or hasn't started moving yet —
+  the accumulated error grows unbounded, and once the mechanism is released, that huge
+  accumulated sum causes a violent overshoot. This is the #1 "why did my robot arm slam
+  into the hardstop" bug. Fix: clamp the maximum accumulated integral, or better, use a
+  feedforward term instead of I for constant loads like gravity.
+</Callout>
+
+**D (Derivative)** — output contribution = `kD * (rate of change of error)`. Its job is
+damping: it resists fast changes and smooths out oscillation from an aggressive P term.
+Failure mode: it amplifies sensor noise (the derivative of a noisy signal is very noisy),
+causing jittery output. Velocity loops usually need less D than students expect; position
+loops usually need more.
+
+**The tuning heuristic** you'll use in the hands-on segment today:
+1. Start with `kI = kD = 0`.
+2. Raise `kP` until the system responds quickly but starts to oscillate, then back off
+   roughly 10-20%.
+3. Add `kD` to damp any remaining oscillation.
+4. Only add `kI` if there's a persistent steady-state error that `kP`/`kD` cannot remove —
+   and cap or reset it to avoid windup.
+
+<Diagram
+  src="/diagrams/lesson2-pid-response-curves.svg"
+  alt="Line chart of measured value vs time for three P-gain settings: P too low is sluggish and never quite reaches the setpoint, P too high overshoots and oscillates, and a well-tuned P rises quickly and settles"
+  caption="Three P-gain outcomes approaching the same setpoint: too low (sluggish), too high (oscillating), well-tuned (fast, settles)."
+/>
+
+Two applications of this same math, both covered today: **velocity control** ("hold a
+speed" — a shooter wheel, or drivetrain velocity for path following) and **position
+control** ("go to and hold a position" — an arm angle, an elevator height). You'll
+implement one of each in the hands-on segments.
+
+<Callout type="warning" title="Misconception: PID gains are universal constants">
+  Gains are mechanism- and unit-specific — they depend on gear ratio, mass/inertia, and
+  sensor units. Every mechanism needs to be tuned from scratch; gains copied from another
+  robot's shooter will not transfer.
+</Callout>
+
+**Feedforward**, briefly (we'll expand on this in the Motion Magic segments): a term
+computed directly from the *desired* motion — for example, "this much voltage is needed
+just to hold an arm against gravity, before any error-based correction" — rather than from
+error. Feedforward reduces the burden on the PID terms (especially I), which is why WPILib
+ships `SimpleMotorFeedforward` and `ArmFeedforward` helper classes.
+
+## Demo: tuning a velocity loop in simulation
+
+This demo lives-codes closed-loop velocity control onto the provided drivetrain/shooter-style
+subsystem from Lesson 1, entirely in the WPILib sim GUI — no hardware needed. Both vendor
+APIs are shown side by side on two simulated motors, so you can see they're conceptually
+identical: configure a PID slot once, then command a setpoint every loop.
+
+**CTRE (TalonFX / Phoenix 6):** configure `Slot0Configs` (kP/kI/kD/kV/kS) via the
+`TalonFXConfigurator`, then command with a `VelocityVoltage` control request.
+
+<CodeBlock language="java" filename="DriveSubsystem-velocity-ctre.java">
+{`public class DriveSubsystem extends SubsystemBase {
+  private final TalonFX leftMotor = new TalonFX(Constants.Drive.LEFT_MOTOR_ID);
+  private final VelocityVoltage velocityRequest = new VelocityVoltage(0).withSlot(0);
+
+  public DriveSubsystem() {
+    TalonFXConfiguration config = new TalonFXConfiguration();
+    // Slot0 holds this mechanism's PID + feedforward gains for velocity control.
+    config.Slot0.kP = 0.11;
+    config.Slot0.kI = 0.0;
+    config.Slot0.kD = 0.0;
+    config.Slot0.kS = 0.05; // static friction feedforward, volts
+    config.Slot0.kV = 0.12; // velocity feedforward, volts per rotation-per-second
+    leftMotor.getConfigurator().apply(config);
+  }
+
+  /** Command a closed-loop velocity, in rotations per second at the mechanism. */
+  public void setVelocity(double rotationsPerSecond) {
+    leftMotor.setControl(velocityRequest.withVelocity(rotationsPerSecond));
+  }
+
+  /** Lesson 1's open-loop method, kept around for comparison/testing. */
+  public void setOutput(double percent) {
+    leftMotor.set(percent);
+  }
+}`}
+</CodeBlock>
+
+**REV (SPARK MAX/Flex):** configure a closed-loop PID slot via `SparkMaxConfig`, then
+command with `ClosedLoopController.setReference(target, ControlType.kVelocity)`.
+
+<CodeBlock language="java" filename="DriveSubsystem-velocity-rev.java">
+{`public class DriveSubsystem extends SubsystemBase {
+  private final SparkMax leftMotor = new SparkMax(Constants.Drive.LEFT_MOTOR_ID, MotorType.kBrushless);
+  private final SparkClosedLoopController closedLoopController = leftMotor.getClosedLoopController();
+
+  public DriveSubsystem() {
+    SparkMaxConfig config = new SparkMaxConfig();
+    config.closedLoop
+        .p(0.0004)
+        .i(0.0)
+        .d(0.0)
+        .velocityFF(1.0 / 5767); // approx. 1/kV for a NEO at free-speed RPM
+    leftMotor.configure(config, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters);
+  }
+
+  /** Command a closed-loop velocity, in RPM. */
+  public void setVelocity(double rpm) {
+    closedLoopController.setReference(rpm, ControlType.kVelocity);
+  }
+}`}
+</CodeBlock>
+
+The demo then live-tunes: start at `kP = 0` (the motor behaves like open-loop), raise `kP`
+live via the Sim GUI or a `SmartDashboard`-bound number, and watch the mechanism's velocity
+graph oscillate, then settle. Then, deliberately, an unbounded I term is broken once to make
+integral windup visceral, and fixed.
+
+<Callout type="tip" title="Check your units">
+  Velocity control requests expect specific units — rotations per second, RPM, or native
+  sensor ticks per 100ms, depending on the API and version. If it's not moving at all
+  (or moving unrealistically fast), check units first: a very common bug is commanding
+  "500" expecting RPM when the API actually expects rotations-per-second, producing an
+  apparently-dead or wildly-fast motor. Always read the units documented for the specific
+  control request type you're using.
+</Callout>
+
+## Position control + the overshoot problem
+
+Position control has a subtlety velocity control doesn't: approaching a target position too
+fast means you *must* decelerate in time, or you overshoot and the PID loop has to fight its
+way back — which looks (and can be) violent on a real mechanism.
+
+<Callout type="tip" title="Gravity/static feedforward for an arm">
+  If `kI` is doing all the work of holding an arm up against gravity, and you disable your
+  robot, the accumulated integral resets to zero — the arm falls, hard, from wherever it
+  was. That's why relying purely on I to fight a constant load is dangerous. A `kG` (gravity
+  feedforward) term, computed from `cos(angle)`, holds the arm up before any error-based
+  term does anything.
+</Callout>
+
+<Callout type="warning" title="Misconception: position PID alone is enough for any setpoint move">
+  Pure position PID either overshoots (high P) or is slow (low P), because it has no
+  concept of "how fast should I be going right now given how far I have left" — it only
+  reacts to current error. This is exactly the problem Motion Magic solves, next.
+</Callout>
+
+## Motion Magic: motion profiling without the math
+
+A **trapezoidal motion profile**, conceptually, with no calculus required: accelerate up to
+a cruise velocity, hold cruise velocity, then decelerate to arrive at the target exactly at
+zero velocity — a velocity-vs-time graph shaped like a trapezoid.
+
+<Diagram
+  src="/diagrams/lesson2-trapezoidal-profile.svg"
+  alt="Velocity vs time graph shaped like a trapezoid: a ramp up labeled acceleration, a flat top labeled cruise velocity, and a ramp down labeled deceleration, arriving at the target at zero velocity"
+  caption="A trapezoidal Motion Magic profile: the area under this velocity curve is the distance traveled, i.e. position."
+/>
+
+Motion Magic's value proposition: instead of the mechanism "racing" to the target as fast
+as raw position PID allows — leaving PID alone to manage deceleration, which is what causes
+overshoot and harsh stops — the motor controller generates a smooth, bounded profile, and
+the PID loop just has to track *a nearby moving setpoint* the whole way. That's an easier
+control problem than tracking a fixed, far-away target.
+
+Three tunable Motion Magic parameters:
+- **Cruise velocity** — the max speed during the move.
+- **Acceleration** — how fast it ramps up/down.
+- **Jerk** (optional) — smooths the acceleration ramp itself, reducing mechanical shock.
+
+<Callout type="tip" title="Analogy: a building elevator">
+  An elevator doesn't instantly jump to full speed and slam to a stop at your floor — it
+  ramps up, cruises, ramps down. That smooth motion is what Motion Magic gives a robot
+  arm/elevator "for free," calculated by the motor controller.
+</Callout>
+
+<Callout type="warning" title="Misconception: Motion Magic replaces PID">
+  It doesn't. Motion Magic still uses the same underlying position (and often velocity)
+  PID/feedforward gains internally — it just changes *what setpoint* is fed to that PID loop
+  moment-to-moment: a moving profile point, rather than the final target immediately.
+  Tuning Motion Magic's PID slot is the same skill from the PID segment above, applied to
+  tracking a profile instead of a fixed number.
+</Callout>
+
+If your team isn't on CTRE hardware, WPILib's own `TrapezoidProfile`/`ProfiledPIDController`
+is the vendor-neutral equivalent of the same idea. REV's MAXMotion (SPARK MAX/Flex) is the
+direct analog on REV hardware.
+
+## Demo: Motion Magic on a simulated arm
+
+This demo live-configures Motion Magic (`MotionMagicConfigs`: cruise velocity, acceleration,
+jerk) on a simulated CTRE TalonFX arm, commands it with `MotionMagicVoltage`, and shows the
+resulting position/velocity graphs in the Sim GUI forming the trapezoid shape from the
+previous segment.
+
+<CodeBlock language="java" filename="ArmSubsystem-motionmagic-ctre.java">
+{`public class ArmSubsystem extends SubsystemBase {
+  private final TalonFX armMotor = new TalonFX(Constants.Arm.MOTOR_ID);
+  private final MotionMagicVoltage motionMagicRequest = new MotionMagicVoltage(0).withSlot(0);
+
+  public ArmSubsystem() {
+    TalonFXConfiguration config = new TalonFXConfiguration();
+    config.Slot0.kP = 60.0;
+    config.Slot0.kI = 0.0;
+    config.Slot0.kD = 1.0;
+    config.Slot0.kG = 0.3; // gravity feedforward (volts), tuned so the arm holds level unaided
+
+    config.MotionMagic.MotionMagicCruiseVelocity = 40; // rotations/sec at the mechanism
+    config.MotionMagic.MotionMagicAcceleration = 80;   // rotations/sec^2
+    config.MotionMagic.MotionMagicJerk = 400;          // rotations/sec^3, optional
+
+    armMotor.getConfigurator().apply(config);
+  }
+
+  /** Drive the arm to a target position (rotations) via a Motion Magic profile. */
+  public void setPosition(double targetRotations) {
+    armMotor.setControl(motionMagicRequest.withPosition(targetRotations));
+  }
+}`}
+</CodeBlock>
+
+Then the REV MAXMotion equivalent, briefly, on the same simulated arm concept, so you can
+see the two vendor APIs solve the identical problem with parallel configuration
+objects/method names:
+
+<CodeBlock language="java" filename="ArmSubsystem-maxmotion-rev.java">
+{`public class ArmSubsystem extends SubsystemBase {
+  private final SparkMax armMotor = new SparkMax(Constants.Arm.MOTOR_ID, MotorType.kBrushless);
+  private final SparkClosedLoopController closedLoopController = armMotor.getClosedLoopController();
+
+  public ArmSubsystem() {
+    SparkMaxConfig config = new SparkMaxConfig();
+    config.closedLoop
+        .p(0.4)
+        .i(0.0)
+        .d(0.01)
+        .maxMotion
+            .maxVelocity(4200)       // RPM at the motor
+            .maxAcceleration(6000)   // RPM per second
+            .allowedClosedLoopError(0.5);
+    armMotor.configure(config, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters);
+  }
+
+  /** Drive the arm to a target position (rotations) via a MAXMotion profile. */
+  public void setPosition(double targetRotations) {
+    closedLoopController.setReference(targetRotations, ControlType.kMAXMotionPositionControl);
+  }
+}`}
+</CodeBlock>
+
+Finally, the demo deliberately mis-tunes a profile — cruise velocity set unrealistically
+high for the simulated mechanism — producing an overshoot despite Motion Magic. The
+takeaway: profiling reduces but doesn't eliminate the need for reasonable gains and
+reasonable physical limits.
+
+## Checkpoint: compare REV vs CTRE side-by-side
+
+Not a break — a structured comparison. With the REV and CTRE closed-loop configuration code
+for the same mechanism side by side, identify the corresponding calls/config fields in each.
+This matters because many teams mix vendors across mechanisms, and the conceptual model
+(PID slot config object + a "set closed-loop reference" call) is identical even though the
+method names differ:
+
+| Concept | CTRE (Phoenix 6) | REV (REVLib) |
+|---|---|---|
+| PID gains | `Slot0Configs.kP/kI/kD` via `TalonFXConfigurator` | `SparkMaxConfig.closedLoop.p/i/d(...)` |
+| Velocity setpoint | `VelocityVoltage` control request | `closedLoopController.setReference(rpm, ControlType.kVelocity)` |
+| Motion-profiled position | `MotionMagicVoltage` + `MotionMagicConfigs` | `ControlType.kMAXMotionPositionControl` + `closedLoop.maxMotion` |
+| Gravity feedforward | `Slot0Configs.kG` | `ArmFeedforward` computed manually, added to reference |
+
+A quick show-of-hands is worth doing live: who got oscillation on their first velocity
+attempt, who saw an overshoot before adding Motion Magic. These failure modes are expected
+steps in tuning, not signs of doing it wrong.
+
+## Wrap-up + preview of Lesson 3
+
+Today's throughline: open-loop (Lesson 1) → closed-loop velocity/position control, with and
+without motion profiling (today).
+
+Forward-connection to Lesson 3: today's subsystem code called the motor controller directly
+inside the subsystem class. Lesson 3 introduces an abstraction layer — an IO interface —
+between the subsystem's control logic and the actual hardware/sim calls, so the exact
+closed-loop code written today can run identically against real hardware, a simulated
+motor, or replayed log data. That's what makes today's simulation-only workflow scale to a
+full competitive codebase.
+
+Forward-connection to Lesson 4 (briefly, not taught today): autonomous path following
+commands a drivetrain's velocity/position setpoint every loop from a trajectory sampler
+instead of a fixed dashboard number — the exact PID/feedforward machinery from today is
+what actually executes an autonomous path.
+
+## Reference Links
+
+- [WPILib — PID Control in WPILib](https://docs.wpilib.org/en/stable/docs/software/advanced-controls/controllers/pidcontroller.html) — vendor-neutral PID intuition and the `PIDController` class; the foundation for the PID intuition section above.
+- [WPILib — Combining Motion Profiling and PID Control with ProfiledPIDController](https://docs.wpilib.org/en/stable/docs/software/advanced-controls/controllers/profiled-pidcontroller.html) — the vendor-neutral equivalent of Motion Magic/MAXMotion for teams not on CTRE/REV smart controllers.
+- [WPILib — Trapezoidal Motion Profiles in WPILib](https://docs.wpilib.org/en/stable/docs/software/advanced-controls/controllers/trapezoidal-profiles.html) — the underlying trapezoid math, for anyone who wants the derivation; optional deeper reading.
+- [WPILib — Motion Profiling in Command-Based](https://docs.wpilib.org/en/stable/docs/software/commandbased/profile-subsystems-commands.html) and [Combining Motion Profiling and PID in Command-Based](https://docs.wpilib.org/en/stable/docs/software/commandbased/profilepid-subsystems-commands.html) — how to wire profiled control into subsystem/command classes, directly relevant to the Motion Magic hands-on exercise.
+- [CTRE Phoenix 6 — Closed-Loop Requests (TalonFX)](https://v6.docs.ctr-electronics.com/en/2024-alpha/docs/api-reference/device-specific/talonfx/closed-loop-requests.html) — `PositionVoltage`/`VelocityVoltage` control requests and `Slot0Configs`, used above and in the hands-on velocity exercise.
+- [CTRE Phoenix 6 — Motion Magic](https://v6.docs.ctr-electronics.com/en/2025/docs/api-reference/device-specific/talonfx/motion-magic.html) — cruise velocity/acceleration/jerk configuration and `MotionMagicVoltage`, the core reference for the Motion Magic segments.
+- [REV — Closed Loop Control (REVLib/SPARK)](https://docs.revrobotics.com/revlib/spark/closed-loop) — `ClosedLoopController` and PID slot configuration for SPARK MAX/Flex.
+- [REV — Getting Started with PID Tuning](https://docs.revrobotics.com/revlib/spark/closed-loop/getting-started-with-pid-tuning) — REV's own tuning walkthrough, a good companion to the tuning heuristic above.
+- [REV — MAXMotion Position Control](https://docs.revrobotics.com/revlib/spark/closed-loop/maxmotion-position-control) — REV's Motion Magic equivalent, used in the REV comparison demo.
