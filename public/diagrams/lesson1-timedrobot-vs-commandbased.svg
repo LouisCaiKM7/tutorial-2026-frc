@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 320" role="img" aria-labelledby="title desc">
+  <title id="title">TimedRobot vs. command-based layering</title>
+  <desc id="desc">A two-layer stack: bottom layer TimedRobot periodic callbacks, top layer Command-Based Subsystems, Commands and CommandScheduler, with an arrow showing robotPeriodic calling CommandScheduler.getInstance().run().</desc>
+  <style>
+    .bottom { fill: #f1f5f9; stroke: #334155; stroke-width: 2; }
+    .top { fill: #ecfdf5; stroke: #047857; stroke-width: 2; }
+    .lbl { font: 600 16px system-ui, sans-serif; fill: #0f172a; }
+    .sub { font: 400 12px system-ui, sans-serif; fill: #334155; }
+    .toplbl { fill: #064e3b; }
+    .arrow { stroke: #b45309; stroke-width: 2.5; fill: none; marker-end: url(#arrowhead2); }
+    .code { font: 400 12px ui-monospace, monospace; fill: #b45309; }
+    @media (prefers-color-scheme: dark) {
+      .bottom { fill: #1e293b; stroke: #94a3b8; }
+      .top { fill: #052e1f; stroke: #34d399; }
+      .lbl { fill: #f1f5f9; }
+      .sub { fill: #cbd5e1; }
+      .toplbl { fill: #d1fae5; }
+      .arrow { stroke: #fbbf24; }
+      .code { fill: #fbbf24; }
+    }
+  </style>
+  <defs>
+    <marker id="arrowhead2" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#b45309" />
+    </marker>
+  </defs>
+
+  <rect x="60" y="170" width="640" height="90" rx="10" class="bottom" />
+  <text x="380" y="205" text-anchor="middle" class="lbl">TimedRobot (periodic callbacks)</text>
+  <text x="380" y="228" text-anchor="middle" class="sub">robotInit / robotPeriodic / teleopPeriodic / autonomousPeriodic, every 20 ms</text>
+
+  <rect x="60" y="30" width="640" height="90" rx="10" class="top" />
+  <text x="380" y="65" text-anchor="middle" class="lbl toplbl">Command-Based</text>
+  <text x="380" y="88" text-anchor="middle" class="sub toplbl">Subsystems + Commands + CommandScheduler</text>
+
+  <path d="M380,168 L380,123" class="arrow" />
+  <text x="395" y="150" class="code">robotPeriodic() calls CommandScheduler.getInstance().run()</text>
+
+  <text x="380" y="300" text-anchor="middle" class="sub">Command-based is a layer built ON TOP of TimedRobot, not a separate runtime.</text>
+</svg>

@@ -1,28 +1,385 @@
 import { Callout } from "@/components/content/Callout";
+import { CodeBlock } from "@/components/content/CodeBlock";
+import { Diagram } from "@/components/content/Diagram";
 
 # General Structure of WPILib Code — Lecture
 
-<Callout type="info" title="Placeholder content">
-  TODO: port full lecture content from `docs/drafts/lessons/lesson-1.md` (Segments
-  1.1, 1.2, 1.6, 1.8, 1.10 — the LECTURE/DEMO segments). This is the Lesson 1 coding
-  agent's scope, not this scaffold's — see `AGENTS.md`.
+This is students' first hands-on contact with real FRC robot code. Rather than starting
+from a pre-built scaffold, we create a brand-new WPILib command-based Java project live,
+using the WPILib VS Code extension, so everyone sees exactly what "an FRC robot project"
+is made of before editing one. Everything built today — the mental model, the generated
+project anatomy, the first `Subsystem` and `Command` — is the skeleton every later lesson
+(closed-loop control, multi-subsystem architecture, autonomous routines, vision) gets
+written into. Nothing here is thrown away later.
+
+## Welcome: What Is "Robot Code"?
+
+Before looking at a single line of code, it's worth framing the whole course. This is
+lesson one of five, and today is the "skeleton" lesson: everything else in the course —
+closed-loop control, multi-subsystem architecture, autonomous routines, vision — is
+written *inside* the structure built today.
+
+A robot program is really just a normal Java program with one twist: it runs inside a
+loop imposed by the FRC Driver Station and the roboRIO, and it has to react to two
+outside worlds — human input (joysticks) and physical hardware (motors, sensors) — in
+real time, safely. Every FRC robot program, no matter how it's organized internally, is
+ultimately a subclass of `TimedRobot` that receives periodic callbacks — `robotInit()`,
+`robotPeriodic()`, `teleopPeriodic()`, `autonomousPeriodic()`, and so on — roughly 50
+times per second, i.e. every 20 milliseconds.
+
+<Diagram
+  src="/diagrams/lesson1-periodic-loop.svg"
+  alt="A circular loop diagram showing robotPeriodic() cycling into teleopPeriodic() or autonomousPeriodic() and back around, labeled 'every 20 ms'."
+  caption="The periodic loop: your code gets a turn every 20 ms, forever, for as long as the robot is powered on."
+/>
+
+<Callout type="tip" title="Analogy: a game engine's main loop">
+  Think of `TimedRobot` like a game engine's main loop — it doesn't know or care what
+  your game (robot) *does*; it just guarantees "your code gets a turn every 20 ms." What
+  you put in that turn is up to you, and that's exactly the problem command-based
+  programming solves: writing that "what to do this turn" logic by hand for a whole robot
+  gets messy fast.
 </Callout>
 
-The timed agenda for this lesson lives in `meta.ts` and renders in the agenda rail
-(`AgendaTimer`) next to this content.
+<Callout type="warning" title="Misconception: robot code must be exotic">
+  Students often assume "robot code" must be radically different from anything they've
+  written before — embedded, real-time voodoo. It isn't. It's ordinary Java, running on a
+  normal JVM (the roboRIO runs a Linux JVM), with ordinary object-oriented design. The
+  only genuinely new things are (a) the periodic-callback lifecycle and (b) two new
+  library-provided abstractions — `Subsystem` and `Command` — for organizing that
+  lifecycle cleanly.
+</Callout>
 
-## TimedRobot vs. command-based
+By the end of today's session, everyone will have a simulated two-motor drivetrain they
+can drive around with an Xbox controller — entirely in software, no hardware required.
 
-TODO: port Segment 1.2's talking points, the "game engine main loop" analogy, and the
-misconception callout ("command-based isn't a different robot base class from
-TimedRobot").
+## Command-Based Architecture: TimedRobot vs. Command-Based
 
-## Building a Subsystem + Command
+To see why command-based programming exists, first look at the "before" picture: what
+"raw" `TimedRobot` code looks like if you write robot logic directly inside
+`teleopPeriodic()` — `motor.set(joystick.getY())` on one line, an `if (button) {
+intake.set(1) } else { intake.set(0) }` on the next, all piling up in one giant method.
 
-TODO: port Segment 1.6's live-coding script and the `DriveSubsystem.java` /
-`ArcadeDriveCommand.java` snippets (target: `docs/snippets/lesson1/`), rendered via
-`<CodeBlock language="java">`.
+That pattern causes real pain at scale. As a robot grows to five or ten subsystems —
+drive, intake, shooter, climber, and more — one giant periodic method becomes unreadable
+and bug-prone, especially around two questions: "what happens if two things want the
+same motor at once?" and "how do I sequence actions across multiple periodic calls?" (for
+example: extend the arm, *then* close the claw, *then* retract).
 
-## Controller input & binding commands to triggers
+Command-based is WPILib's answer: a **declarative** framework where you describe *what*
+should happen ("this command runs when this button is held, and it needs the
+drivetrain"), and a `CommandScheduler` handles *when* to actually call your code on each
+loop iteration. WPILib explicitly recommends command-based for new teams.
 
-TODO: port Segment 1.8's `CommandXboxController` / `Trigger` walkthrough.
+Two core abstractions to know at a glance — a deeper dive comes later today when we
+build one:
+
+- **Subsystem** — represents a piece of hardware (or a logical grouping of hardware)
+  that the scheduler treats as an exclusively-lockable resource. Only one command can
+  control a given subsystem at a time.
+- **Command** — represents an action with a defined lifecycle: `initialize()` (once, on
+  start), `execute()` (every loop tick while running), `end()` (once, on finish or
+  interrupt), and `isFinished()` (tells the scheduler when it's done).
+
+<Diagram
+  src="/diagrams/lesson1-timedrobot-vs-commandbased.svg"
+  alt="A two-layer stack diagram: bottom layer TimedRobot periodic callbacks, top layer Command-Based Subsystems, Commands, and CommandScheduler, with an arrow showing robotPeriodic calling CommandScheduler.getInstance().run()."
+  caption="Command-based is a layer built on top of TimedRobot, not a separate runtime."
+/>
+
+<Callout type="tip" title="Analogy: a mutex, and a four-state machine">
+  A `Subsystem` is like a shared resource lock in concurrent programming — a `Mutex`
+  around a piece of hardware. Only one "thread of control" (a `Command`) may hold it at a
+  time, so two commands can never fight over the same motor. A `Command` is like a state
+  machine with exactly four states — not started, running, ended — expressed as four
+  overridable methods.
+</Callout>
+
+<Callout type="warning" title="Misconception: command-based is a different robot base class">
+  Command-based isn't a different robot base class from TimedRobot — it's TimedRobot
+  with a scheduler running inside `robotPeriodic()`. Don't think of these as two
+  competing choices. The command-based template's `Robot.java` is still a `TimedRobot`
+  subclass; it just delegates essentially everything to a single
+  `CommandScheduler.getInstance().run()` call in `robotPeriodic()`.
+</Callout>
+
+Four generated classes make up the skeleton of a command-based project, and we'll tour
+all of them live in a moment:
+
+- **`Main`** — the JVM entry point. Essentially never edited.
+- **`Robot`** — a thin `TimedRobot` subclass, mostly just calls the scheduler.
+- **`RobotContainer`** — where subsystems are instantiated, controllers wired, and
+  button bindings declared.
+- **`Constants`** — static final constants shared across the project.
+
+## Creating a New Project Live (Demo)
+
+With everyone's WPILib VS Code installation already done as pre-work, we create a brand
+new project together, live, so you see the whole thing generated from nothing.
+
+Open VS Code (the WPILib-flavored install, not a generic VS Code install), open the
+command palette (`Ctrl+Shift+P`), type "WPILib", and select **Create a new project**.
+Walk through the New Project Creator wizard: project type = "Template", language = Java,
+template = "Command Robot" (the skeleton/command-based template), then set the Project
+Name, Team Number, and base folder.
+
+<Callout type="warning" title="Never use a OneDrive-synced folder">
+  Never create your project inside a OneDrive-synced folder (for example, Desktop or
+  Documents on a Windows account with OneDrive backup enabled) — file locking during sync
+  breaks Gradle builds intermittently.
+</Callout>
+
+<Diagram
+  src="/diagrams/lesson1-new-project-wizard.svg"
+  alt="Annotated mockup of the WPILib New Project Creator window with callouts pointing at Project Type, Template = Command Robot, Project Name, Team Number, Base Folder, and a warning about avoiding OneDrive folders."
+  caption="The New Project Creator wizard — Template = Command Robot, then name, team number, and a plain local base folder."
+/>
+
+Click "Generate Project", open it when prompted, and give the Gradle sync a moment — the
+first sync downloads dependencies and can take a couple of minutes. At a high level,
+Gradle is fetching the WPILib and vendor libraries and setting up the build.
+
+Once sync finishes, open the Explorer sidebar and look at the generated tree:
+
+<CodeBlock language="text" filename="project-tree.txt">{`
+MyRobot2026/
+├── build.gradle
+├── settings.gradle
+├── vendordeps/
+├── .wpilib/
+│   └── wpilib_preferences.json
+└── src/
+    └── main/
+        └── java/
+            └── frc/
+                └── robot/
+                    ├── Main.java
+                    ├── Robot.java
+                    ├── RobotContainer.java
+                    ├── Constants.java
+                    ├── subsystems/
+                    └── commands/
+`}</CodeBlock>
+
+<Callout type="tip" title="Analogy: a scaffolding tool">
+  Creating a project this way is like `npx create-react-app` or `dotnet new` — a
+  scaffolding tool that saves you from hand-writing boilerplate that would otherwise be
+  identical across every FRC team's first commit.
+</Callout>
+
+<Callout type="warning" title="Misconception: expecting one big Main method">
+  Students coming from intro-CS assignments often expect one big `Main` method.
+  `Main.java` is intentionally nearly empty — it just boots `Robot` — and that's normal.
+  The interesting code lives in `Robot`, `RobotContainer`, and the subsystem/command
+  classes you write yourself.
+</Callout>
+
+## Building a Subsystem + Command Together (Demo)
+
+Here's the concrete goal for the rest of the session: a `DriveSubsystem` wrapping two
+motors (the left and right side of a simple differential drive), driven by an
+arcade-drive command bound to an Xbox controller, running in simulation. This exact
+subsystem is what Lesson 2 (closed-loop control) extends — so it's deliberately kept
+simple and generic now, not painted into a mechanism-specific corner.
+
+First, `DriveSubsystem extends SubsystemBase`, in `subsystems/DriveSubsystem.java`. It
+uses `PWMSparkMax` motor controllers because they're simulation-friendly — no CAN bus or
+vendor configuration is needed to get something moving in sim today.
+
+<CodeBlock language="java" filename="subsystems/DriveSubsystem.java">{`
+package frc.robot.subsystems;
+
+import edu.wpi.first.math.MathUtil;
+import edu.wpi.first.wpilibj.PWMSparkMax;
+import edu.wpi.first.wpilibj2.command.SubsystemBase;
+
+/**
+ * A simple two-motor differential drivetrain. Subsystems stay "dumb": they own hardware
+ * and expose behavior methods. They do not read joystick input or decide when to move —
+ * that decision belongs to Commands and RobotContainer.
+ *
+ * Note: WPILib's DifferentialDrive class does this same arithmetic (plus deadbanding
+ * and squaring) for you in production code. We write it out by hand here so the math is
+ * visible before we reach for that helper.
+ */
+public class DriveSubsystem extends SubsystemBase {
+  private final PWMSparkMax leftMotor = new PWMSparkMax(0);
+  private final PWMSparkMax rightMotor = new PWMSparkMax(1);
+
+  public DriveSubsystem() {
+    // No decision logic here — just wiring up the hardware.
+  }
+
+  /** Arcade drive: forwardSpeed and rotationSpeed are each in [-1, 1]. */
+  public void arcadeDrive(double forwardSpeed, double rotationSpeed) {
+    double left = forwardSpeed + rotationSpeed;
+    double right = forwardSpeed - rotationSpeed;
+
+    leftMotor.set(MathUtil.clamp(left, -1.0, 1.0));
+    rightMotor.set(MathUtil.clamp(right, -1.0, 1.0));
+  }
+}
+`}</CodeBlock>
+
+Next, `ArcadeDriveCommand extends Command`, in `commands/ArcadeDriveCommand.java`. Its
+constructor takes the `DriveSubsystem` and two `DoubleSupplier`s (forward and rotation),
+and calls `addRequirements(driveSubsystem)`.
+
+<CodeBlock language="java" filename="commands/ArcadeDriveCommand.java">{`
+package frc.robot.commands;
+
+import java.util.function.DoubleSupplier;
+
+import edu.wpi.first.wpilibj2.command.Command;
+import frc.robot.subsystems.DriveSubsystem;
+
+public class ArcadeDriveCommand extends Command {
+  private final DriveSubsystem driveSubsystem;
+  private final DoubleSupplier forward;
+  private final DoubleSupplier rotation;
+
+  public ArcadeDriveCommand(
+      DriveSubsystem driveSubsystem, DoubleSupplier forward, DoubleSupplier rotation) {
+    this.driveSubsystem = driveSubsystem;
+    this.forward = forward;
+    this.rotation = rotation;
+    addRequirements(driveSubsystem);
+  }
+
+  @Override
+  public void execute() {
+    driveSubsystem.arcadeDrive(forward.getAsDouble(), rotation.getAsDouble());
+  }
+
+  @Override
+  public boolean isFinished() {
+    // A drive command has no natural "done" state — it runs until interrupted.
+    return false;
+  }
+}
+`}</CodeBlock>
+
+`addRequirements()` is the line that tells the scheduler "this command needs exclusive
+use of this subsystem." Without it, two commands could both try to drive the motors in
+the same tick.
+
+That leads directly to the **default command** concept: back in `RobotContainer`, we
+call `driveSubsystem.setDefaultCommand(new ArcadeDriveCommand(...))`. The default
+command is the command that runs automatically whenever no other command needs the
+subsystem — it's how teleop driving "just happens" without pressing a button.
+
+<Diagram
+  src="/diagrams/lesson1-subsystem-command-scheduler.svg"
+  alt="Box-and-arrow diagram: RobotContainer creates a DriveSubsystem and an ArcadeDriveCommand box; ArcadeDriveCommand has an arrow labeled addRequirements() pointing at DriveSubsystem; a CommandScheduler box has arrows to and from both, calling execute() each loop and enforcing the requirement lock."
+  caption="RobotContainer wires everything together; the CommandScheduler enforces the requirement lock and drives execute() every tick."
+/>
+
+<Callout type="tip" title="Keep subsystems 'dumb'">
+  Keep subsystems "dumb" — they own hardware and expose behavior methods. Commands (and
+  `RobotContainer`) decide *when* and *with what values* to call those methods. This
+  split is what lets the same `DriveSubsystem` be reused unchanged by teleop, autonomous,
+  and PathPlanner-driven commands in later lessons.
+</Callout>
+
+<Callout type="tip" title="Analogy: a default command is a screensaver">
+  A default command is like a screensaver — it's what runs when nothing more urgent (a
+  button-triggered command) has claimed the resource.
+</Callout>
+
+<Callout type="warning" title="Misconception: joystick logic belongs in the subsystem">
+  Students often want to put joystick-reading logic inside the *subsystem*. Push back on
+  this explicitly: subsystems should stay "dumb" (own hardware, expose methods); reading
+  input and deciding *when* to call those methods belongs in commands and
+  `RobotContainer`.
+</Callout>
+
+## Controller Input & Binding Commands to Triggers (Demo)
+
+`CommandXboxController` (constructed with a USB port number matching the Driver
+Station's assigned controller slot) is the recommended input class for command-based
+projects. It exposes both raw axis getters (`getLeftY()`, `getRightX()`) and
+`Trigger`-returning button methods (`.a()`, `.b()`, `.rightBumper()`, and so on).
+
+We wire the default command's suppliers to real controller axes:
+`() -> -controller.getLeftY()` for forward. Note the sign flip — Y axes on most game
+controllers report "up" as negative, which surprises everyone the first time.
+
+Binding a button to a command uses a `Trigger`, for example
+`controller.a().onTrue(new InstantCommand(...))` or `.whileTrue(...)`. The difference
+matters: `onTrue` fires once when the button is pressed; `whileTrue` runs the command for
+as long as the button is held, and cancels it on release.
+
+<CodeBlock language="java" filename="RobotContainer.java (excerpt)">{`
+public class RobotContainer {
+  private final DriveSubsystem driveSubsystem = new DriveSubsystem();
+  private final CommandXboxController driverController = new CommandXboxController(0);
+
+  public RobotContainer() {
+    driveSubsystem.setDefaultCommand(
+        new ArcadeDriveCommand(
+            driveSubsystem,
+            () -> -driverController.getLeftY(),
+            () -> driverController.getRightX()));
+
+    configureBindings();
+  }
+
+  private void configureBindings() {
+    driverController
+        .rightBumper()
+        .whileTrue(new InstantCommand(() -> System.out.println("Right bumper held!")));
+  }
+}
+`}</CodeBlock>
+
+<Callout type="tip" title="Analogy: a Trigger is a DOM event listener">
+  A `Trigger` is like a DOM event listener — you're declaring "when this condition
+  becomes true, do this" rather than polling `if (button.getAsBoolean())` yourself every
+  loop, though that raw polling is exactly what a `Trigger` does internally, once per
+  scheduler run.
+</Callout>
+
+<Callout type="warning" title="Misconception: configureBindings() re-runs every loop">
+  `configureBindings()` *declares* bindings once, at startup — it does not re-run every
+  loop. Students sometimes expect to see the `onTrue`/`whileTrue` lines "execute"
+  repeatedly and get confused when a print statement placed there only fires once. The
+  binding call runs once; the *scheduler* checks the `Trigger`'s condition every loop and
+  fires the command according to that check.
+</Callout>
+
+We'll also preview deploying and running in simulation here: `Ctrl+Shift+P` →
+"WPILib: Simulate Robot Code", choosing the Sim GUI, and enabling teleop mode from the
+simulator's Driver Station-like panel. The full hands-on repeat of this comes next.
+
+## Wrap-Up & Preview of Lesson 2
+
+Recap the mental model in one breath: `TimedRobot` gives you a periodic loop;
+command-based gives you `Subsystem` (owns hardware, exposes behavior) and `Command` (an
+action with a lifecycle) so you never hand-write the "what runs when" logic yourself;
+`RobotContainer` is where it's all wired together.
+
+<Callout type="tip" title="Keep this project — Lesson 2 builds on it">
+  Don't delete or restart this project before Lesson 2 — we'll open this exact
+  `DriveSubsystem` again and add closed-loop control to it.
+</Callout>
+
+If anyone's simulator didn't show motor output moving today, flag it now for a mentor
+follow-up before Lesson 2.
+
+## Reference Links
+
+- [What Is "Command-Based" Programming?](https://docs.wpilib.org/en/stable/docs/software/commandbased/what-is-command-based.html) — the conceptual framing for TimedRobot vs. command-based; explains the declarative model and why WPILib recommends it.
+- [Command-Based Programming (index)](https://docs.wpilib.org/en/stable/docs/software/commandbased/index.html) — landing page/table of contents for the whole command-based docs section; good further reading.
+- [Structuring a Command-Based Robot Project](https://docs.wpilib.org/en/stable/docs/software/commandbased/structuring-command-based-project.html) — authoritative description of `Main`/`Robot`/`RobotContainer`/`Constants`, for the project tour.
+- [Subsystems](https://docs.wpilib.org/en/stable/docs/software/commandbased/subsystems.html) — reference for writing `DriveSubsystem` correctly, including `periodic()` and default commands.
+- [Commands](https://docs.wpilib.org/en/stable/docs/software/commandbased/commands.html) — reference for the `initialize`/`execute`/`end`/`isFinished` lifecycle and requirements.
+- [Organizing Command-Based Robot Projects](https://docs.wpilib.org/en/stable/docs/software/commandbased/organizing-command-based.html) — style guidance on package layout (`subsystems/`, `commands/`) for consistent conventions.
+- [Binding Commands to Triggers](https://docs.wpilib.org/en/stable/docs/software/commandbased/binding-commands-to-triggers.html) — authoritative reference for `Trigger`, `onTrue`/`whileTrue`.
+- [Joysticks](https://docs.wpilib.org/en/stable/docs/software/basic-programming/joystick.html) — background on `GenericHID` and controller classes, useful if students ask about non-Xbox controllers.
+- [CommandXboxController (WPILib Java API)](https://github.wpilib.org/allwpilib/docs/release/java/edu/wpi/first/wpilibj2/command/button/CommandXboxController.html) — exact method signatures (`getLeftY()`, `.a()`, etc.).
+- [TimedRobot (WPILib Java API)](https://github.wpilib.org/allwpilib/docs/release/java/edu/wpi/first/wpilibj/TimedRobot.html) — API reference for the periodic-loop base class.
+- [WPILib Installation Guide](https://docs.wpilib.org/en/stable/docs/zero-to-robot/step-2/wpilib-setup.html) — pre-work reference to confirm the WPILib VS Code install is done before the live demo.
+- [Visual Studio Code Basics and the WPILib Extension](https://docs.wpilib.org/en/stable/docs/software/vscode-overview/vscode-basics.html) — general orientation to the WPILib-flavored VS Code environment.
+- [Creating a Robot Program](https://docs.wpilib.org/en/stable/docs/software/vscode-overview/creating-robot-program.html) — step-by-step for the New Project wizard used live in the demo.
+- [Introduction to Robot Simulation](https://docs.wpilib.org/en/stable/docs/software/wpilib-tools/robot-simulation/introduction.html) — background on what simulation does and doesn't model.
+- [Simulation Specific User Interface Elements](https://docs.wpilib.org/en/stable/docs/software/wpilib-tools/robot-simulation/simulation-gui.html) — reference for the Sim GUI panels (Joysticks tab, PWM outputs) used to verify success.

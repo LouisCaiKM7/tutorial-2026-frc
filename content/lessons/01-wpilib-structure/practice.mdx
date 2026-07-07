@@ -1,25 +1,171 @@
 import { Callout } from "@/components/content/Callout";
+import { CodeBlock } from "@/components/content/CodeBlock";
+import { Diagram } from "@/components/content/Diagram";
 
 # General Structure of WPILib Code — Practice
 
-<Callout type="info" title="Placeholder content">
-  TODO: port full hands-on content from `docs/drafts/lessons/lesson-1.md` (Segments 1.4,
-  1.7, 1.9 — the HANDS-ON segments), including success criteria. This is the Lesson 1
-  coding agent's scope — see `AGENTS.md`.
-</Callout>
+There is no starter repo for this lesson. Every exercise below starts from either nothing
+(the WPILib "New Project" wizard) or from what you build yourself in the previous
+exercise — mirroring exactly what was just demoed in lecture. Use the WPILib Workbench
+panel to write and run your code, and the AI assistant if you get stuck — it only knows
+what's been taught up to this section (see `ARCHITECTURE.md` §5).
+
+## Exercise: Create Your Project & Tour the Anatomy
 
 <Callout type="exercise" title="Exercise: create project & tour the anatomy">
-  TODO: port Segment 1.4's task list and success criteria.
+  **Starter scaffold: none.** You start from nothing, exactly like the mentor demo.
+
+  1. Create your own new Command Robot template project via the WPILib extension (your
+     own team number/project name), following the exact steps just demoed.
+  2. Once Gradle sync finishes, open `Robot.java` and find the
+     `CommandScheduler.getInstance().run()` call inside `robotPeriodic()`. Add a comment
+     above it explaining, in your own words, why this line is essential.
+  3. Open `RobotContainer.java` and locate the constructor and the (likely empty or
+     stubbed) `configureBindings()` method.
+  4. Open `Constants.java` and add one new `public static final` constant — for example, a
+     controller USB port number, `OperatorConstants.kDriverControllerPort = 0` — to get
+     comfortable editing the file before it matters functionally.
+  5. Run a build via the WPILib extension (`Ctrl+Shift+P` → "WPILib: Build Robot Code")
+     and confirm it succeeds with no errors.
+
+  **Success criteria:**
+  - The project builds successfully from the command palette with a "Build successful"
+    notification.
+  - You can point to and describe, out loud to a neighbor or mentor, what `Main`,
+    `Robot`, `RobotContainer`, and `Constants` are each responsible for.
+  - Your added constant compiles.
 </Callout>
+
+<Callout type="info" title="Mentor checkpoint">
+  This exercise is followed by a 10-minute break. By the end of the break, every student
+  should have a building, empty command-based project open — the next exercise assumes
+  that.
+</Callout>
+
+## Exercise: Build Your DriveSubsystem + ArcadeDriveCommand
 
 <Callout type="exercise" title="Exercise: build a DriveSubsystem + ArcadeDriveCommand">
-  TODO: port Segment 1.7's task list and success criteria.
+  **Starter scaffold: the empty Command Robot template project from the previous
+  exercise** — there are no subsystem/command files yet; you create these from scratch,
+  mirroring the live-coded demo.
+
+  1. Create `subsystems/DriveSubsystem.java` following the live-coded pattern: two
+     `PWMSparkMax` motors on any two unused PWM ports (for example, 0 and 1), and an
+     `arcadeDrive(double, double)` method.
+  2. Create `commands/ArcadeDriveCommand.java`: a constructor accepting the subsystem and
+     two `DoubleSupplier`s, a call to `addRequirements(...)`, an `execute()` method, and
+     `isFinished()` returning `false`.
+  3. In `RobotContainer`, instantiate the `DriveSubsystem` as a field and call
+     `driveSubsystem.setDefaultCommand(...)`, passing suppliers that (for now) can be
+     hardcoded lambdas returning `0.0` — controller wiring comes in the next exercise.
+  4. Build the project and fix any compile errors.
+
+  **Success criteria:**
+  - The project builds with the new `DriveSubsystem` and `ArcadeDriveCommand` classes
+    present.
+  - You can explain, pointing at your own code, which line registers the requirement on
+    the subsystem and which line sets the default command.
+  - `isFinished()` correctly returns `false` — ask your mentor to spot-check this.
 </Callout>
+
+<Callout type="warning" title="Common bug: command ends immediately every tick">
+  If your command ends immediately every tick, check `isFinished()` — it must return
+  `false` for a continuously-running drive command. Returning `true` (or the default in
+  some IDE-autocompleted stub) causes instant self-cancellation.
+</Callout>
+
+## Exercise: Wire the Controller & Verify in Simulator
 
 <Callout type="exercise" title="Exercise: wire the controller & verify in simulator">
-  TODO: port Segment 1.9's task list and success criteria.
+  **Starter scaffold: your own `DriveSubsystem` + `ArcadeDriveCommand` + `RobotContainer`**
+  from the previous exercise.
+
+  1. In `RobotContainer`, instantiate a `CommandXboxController` on port 0 and replace the
+     hardcoded `0.0` suppliers in the default command with real axis reads (left stick Y
+     for forward, right stick X for rotation) — remember the sign flip on the Y axis.
+  2. Add one button binding: right bumper `.whileTrue(...)` running a simple
+     `InstantCommand` (or a one-off command) that, for now, just prints a message to the
+     console — establishing the mechanical pattern of "button → Trigger → command" that
+     later lessons will reuse for real mechanisms.
+  3. Launch "WPILib: Simulate Robot Code", choose the Sim GUI, and use the "Joysticks"
+     tab (or a connected physical controller/keyboard mapped as a joystick) to enable
+     Teleoperated mode and move the sticks.
+  4. Observe motor output values changing in the Sim GUI's PWM outputs panel in response
+     to stick movement, and confirm the console print appears when the bound button is
+     pressed.
+
+  **Success criteria:**
+  - The simulator launches without exceptions.
+  - Moving the left stick changes both PWM output values in the Sim GUI in the expected
+    direction.
+  - Moving the right stick changes them in a differential (turning) pattern.
+  - Pressing the bound button produces the console message while held.
 </Callout>
 
-Use the WPILib Workbench panel below to write and run this exercise's code, and the AI
-assistant if you get stuck — it only knows what's been taught up to this section (see
-`ARCHITECTURE.md` §5).
+<Diagram
+  src="/diagrams/lesson1-sim-gui-layout.svg"
+  alt="Labeled mockup of the WPILib Simulation GUI window showing the Robot State panel with Teleop/Autonomous/Disabled buttons, the Joysticks tab, and the PWM Outputs panel, with a callout pointing at where PWM output values change as the stick moves."
+  caption="The Sim GUI: enable Teleop in the Robot State panel, move the sticks in the Joysticks tab, and watch the PWM Outputs panel."
+/>
+
+<Callout type="info" title="Planned enhancement: interactive arcade-drive widget">
+  A future version of this page should include an embedded, simplified browser-based
+  "virtual joystick + two motor bar-gauges" widget: dragging the virtual stick would
+  update two bar values live using the same arithmetic taught in lecture
+  (`left = forward + rotation`, `right = forward - rotation`). That would let you build
+  intuition for arcade-drive math before — or without — needing the simulator running,
+  and would work as a reusable self-check on this page. It isn't built yet; use the real
+  Sim GUI above in the meantime.
+</Callout>
+
+## Common Pitfalls & Troubleshooting
+
+<Callout type="warning" title="Gradle sync hangs or fails on first project creation">
+  Usually a network/proxy issue on the first dependency download, or the project was
+  created inside a OneDrive/Dropbox-synced folder. Fix: move the project outside any
+  cloud-synced folder; retry with a stable network connection; as a last resort, use
+  "WPILib: Build Robot Code" from the command palette to force a re-sync.
+</Callout>
+
+<Callout type="warning" title='Build fails with "cannot find symbol" for a new class'>
+  Almost always a package declaration/folder mismatch — the `package
+  frc.robot.subsystems;` line at the top of the file must match its actual folder path
+  under `src/main/java/frc/robot/subsystems/`. Fix: check the package statement matches
+  the file's location, or let VS Code's Java extension "Organize Imports" fix it.
+</Callout>
+
+<Callout type="warning" title="Drivetrain command appears to do nothing in the simulator">
+  Most common causes, in order: (1) `isFinished()` returns `true`, so the command ends
+  the instant it starts and control reverts to no-op; (2) the default command was never
+  registered (`setDefaultCommand` call missing or on the wrong subsystem instance); (3)
+  the Sim GUI's Joysticks tab isn't mapped to slot 0, so `CommandXboxController(0)` never
+  sees input — check the "Joysticks" panel's system joystick assignment.
+</Callout>
+
+<Callout type="warning" title="Motors move in the wrong direction, or turning is inverted">
+  Most controller Y axes report "up" as a negative value, and motor polarity depends on
+  physical wiring — expect to negate an axis read (`-controller.getLeftY()`) and possibly
+  flip a motor's `setInverted(true)`. This is expected and not a sign of broken code;
+  treat it as a normal calibration step.
+</Callout>
+
+<Callout type="warning" title="Requirement conflicts / one command cancels another unexpectedly">
+  If two different commands both call `addRequirements()` on the same subsystem and get
+  scheduled at once (for example, a default command and a button-bound command), WPILib
+  cancels the older one rather than erroring. Fix: confirm only one command should
+  reasonably want the subsystem at a time; use `whileTrue` (not `toggleOnTrue`) for
+  hold-to-run behaviors so the default command resumes cleanly on release.
+</Callout>
+
+<Callout type="warning" title="Xbox controller not detected / wrong port">
+  The Driver Station (or Sim GUI's Joysticks tab) assigns USB devices to numbered slots
+  independently of `CommandXboxController`'s constructor argument — check which slot your
+  controller landed in and match that port number in code, not assume it's always 0.
+</Callout>
+
+<Callout type="warning" title="Confusing Robot.java for where robot logic goes">
+  Coming from an "everything in main()" mental model, it's tempting to add drivetrain
+  logic directly into `Robot.java`'s periodic methods. In command-based projects,
+  `Robot.java` should stay nearly untouched; behavior lives in Subsystems/Commands,
+  wiring lives in `RobotContainer`.
+</Callout>

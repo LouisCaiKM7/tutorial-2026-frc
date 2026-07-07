@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 260" role="img" aria-labelledby="title desc">
+  <title id="title">The periodic loop</title>
+  <desc id="desc">A circular arrow labeled "every 20 ms" cycling through robotPeriodic(), then teleopPeriodic() or autonomousPeriodic(), then back around.</desc>
+  <style>
+    .box { fill: #eef2ff; stroke: #4338ca; stroke-width: 2; }
+    .lbl { font: 600 15px system-ui, sans-serif; fill: #1e1b4b; }
+    .sub { font: 400 12px system-ui, sans-serif; fill: #4338ca; }
+    .arrow { stroke: #4338ca; stroke-width: 2.5; fill: none; marker-end: url(#arrowhead); }
+    @media (prefers-color-scheme: dark) {
+      .box { fill: #1e1b4b; stroke: #a5b4fc; }
+      .lbl { fill: #e0e7ff; }
+      .sub { fill: #a5b4fc; }
+      .arrow { stroke: #a5b4fc; }
+    }
+  </style>
+  <defs>
+    <marker id="arrowhead" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6 Z" class="box" />
+    </marker>
+  </defs>
+
+  <rect x="30" y="90" width="190" height="70" rx="10" class="box" />
+  <text x="125" y="120" text-anchor="middle" class="lbl">robotInit()</text>
+  <text x="125" y="140" text-anchor="middle" class="sub">runs once at startup</text>
+
+  <rect x="310" y="90" width="200" height="70" rx="10" class="box" />
+  <text x="410" y="120" text-anchor="middle" class="lbl">robotPeriodic()</text>
+  <text x="410" y="140" text-anchor="middle" class="sub">every mode, every tick</text>
+
+  <rect x="600" y="90" width="200" height="70" rx="10" class="box" />
+  <text x="700" y="115" text-anchor="middle" class="lbl">teleopPeriodic()</text>
+  <text x="700" y="133" text-anchor="middle" class="lbl">autonomousPeriodic()</text>
+  <text x="700" y="150" text-anchor="middle" class="sub">depending on current mode</text>
+
+  <path d="M220,125 L305,125" class="arrow" />
+  <path d="M510,125 L595,125" class="arrow" />
+  <path d="M700,90 C700,20 410,20 410,85" class="arrow" />
+  <path d="M410,90 C410,40 125,40 125,85" class="arrow" />
+
+  <text x="410" y="30" text-anchor="middle" class="lbl">every 20 ms, forever</text>
+</svg>
