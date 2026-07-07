@@ -1,15 +1,197 @@
 import { Callout } from "@/components/content/Callout";
+import { CodeBlock } from "@/components/content/CodeBlock";
 
 # Autonomous Routines & Path Planning — Practice
 
-<Callout type="info" title="Placeholder content">
-  TODO: port full hands-on content from `docs/drafts/lessons/lesson-4.md`, including
-  success criteria. This is the Lesson 4 coding agent's scope — see `AGENTS.md`.
+Use the WPILib Workbench panel below to write and run each exercise's code, and the AI
+assistant if you get stuck — it only knows what's been taught up to this section (see
+`ARCHITECTURE.md` §5).
+
+## Exercise: Install PathPlannerLib & Configure AutoBuilder
+
+<Callout type="exercise" title="Exercise: install PathPlannerLib & configure AutoBuilder">
+  **Starter scaffold:** the provided Lesson 3 output project — an IO-abstracted,
+  simulation-ready drivetrain subsystem (`DriveIO` + real/sim implementations) with
+  closed-loop velocity/position control already wired, exposing pose/speeds accessor
+  methods.
+
+  **Task:**
+
+  1. Install the PathPlannerLib vendor library via VS Code's WPILib "Manage Vendor
+     Libraries" → "Install new libraries (online)" using the current vendordep JSON URL
+     (see the copy-paste block below).
+  2. Open the PathPlanner GUI, create a project rooted at the robot project folder.
+  3. In the GUI Settings tab, fill in robot mass, MOI, bumper size, and module locations
+     (swerve) or track width (differential) to match the scaffold's simulated drivetrain.
+  4. In the drivetrain subsystem's constructor, call `AutoBuilder.configure(...)` with the
+     controller matching the scaffold's drivetrain type (holonomic or differential),
+     wiring the existing `getPose`/`resetPose`/`getRobotRelativeSpeeds`/
+     `driveRobotRelative`-style methods.
+  5. Build the project.
+
+  **Success criteria:** the project compiles with no errors; `AutoBuilder.configure()` is
+  present and uses the controller type matching the scaffold's drivetrain; running the
+  robot code in simulation starts up without an exception from `RobotConfig` loading (a
+  mismatched or missing GUI settings file throws at startup — this is a fast way to
+  confirm configuration is wired correctly even before any path exists).
 </Callout>
 
-<Callout type="exercise" title="Exercise: author a simulated autonomous path">
-  TODO: port the hands-on task list and success criteria.
+<CodeBlock language="text" filename="WPILib: Manage Vendor Libraries → Install new libraries (online)">
+{`https://raw.githubusercontent.com/mjansen4857/pathplanner/main/PathplannerLib.json`}
+</CodeBlock>
+
+<Callout type="info" title="Diagram: settings flow (GUI → robot code)">
+  Picture a simple left-to-right flow diagram here: the PathPlanner GUI's Settings tab
+  (robot mass, MOI, bumper size, module locations/track width) writes those fields to
+  `deploy/pathplanner/settings.json`, which `RobotConfig.fromGUISettings()` reads back into
+  robot code at startup. The point to land visually: every physical value you type into the
+  GUI has a one-to-one landing spot inside `RobotConfig`.
 </Callout>
 
-Use the WPILib Workbench panel below to write and run this exercise's code, and the AI
-assistant if you get stuck.
+Checkpoint (10 min): your mentor will circulate and confirm your `AutoBuilder.configure()`
+call compiles and the robot code boots in simulation without a `RobotConfig`-related
+exception before the class moves on.
+
+## Exercise: Author & Follow Your First Path in Sim
+
+<Callout type="exercise" title="Exercise: author & follow your first path in sim">
+  **Starter scaffold:** your project from the previous exercise, with `AutoBuilder` already
+  configured.
+
+  **Task:**
+
+  1. In the PathPlanner GUI, author a new path ("Test Path") with 2–3 waypoints across the
+     simulated field.
+  2. Build/deploy so the path JSON is available to the simulated robot code.
+  3. In `RobotContainer` (or an autonomous command factory), create a command:
+     `AutoBuilder.followPath(PathPlannerPath.fromPathFile("Test Path"))`, and set it as
+     (or add it to) the autonomous chooser.
+  4. Launch robot simulation with the sim GUI open, enable autonomous mode, and watch the
+     Field2d widget display the robot's pose tracking the path shape.
+  5. If drift/tracking error looks excessive, adjust the translation/rotation PID constants
+     passed into the path-following controller and re-run.
+
+  **Success criteria:** in simulation, the robot's Field2d icon visibly follows the
+  authored path's shape with reasonable tracking error, and the auto command finishes
+  (ends) cleanly with no exceptions printed to the console.
+</Callout>
+
+<CodeBlock language="java" filename="RobotContainer.java">
+{`private Command testPathCommand;
+
+private void configureAutonomous() {
+  try {
+    PathPlannerPath testPath = PathPlannerPath.fromPathFile("Test Path");
+    testPathCommand = AutoBuilder.followPath(testPath);
+  } catch (Exception e) {
+    DriverStation.reportError("Failed to load Test Path: " + e.getMessage(), e.getStackTrace());
+    testPathCommand = Commands.none();
+  }
+  autoChooser.addOption("Test Path", testPathCommand);
+}`}
+</CodeBlock>
+
+<Callout type="tip">
+  If tracking is bad in sim, check `AutoBuilder` wiring and PID gains before re-authoring
+  the path.
+</Callout>
+
+## Exercise: Build a Full Multi-Path Auto with Pathfinding Fallback
+
+<Callout type="exercise" title="Exercise: build a full multi-path auto with pathfinding fallback">
+  **Starter scaffold:** your project from the previous exercise, with a working
+  single-path follow command.
+
+  **Task:**
+
+  1. In `RobotContainer`, register at least one named command (e.g., a placeholder
+     print/telemetry command, or a real intake/mechanism command if the scaffold provides
+     one) **before** any path/auto is constructed.
+  2. In the PathPlanner GUI, build a two-path Auto that chains "Test Path" into a second
+     path, with an event marker partway through that triggers the registered named
+     command.
+  3. Call `AutoBuilder.buildAutoChooser()` in `RobotContainer` and publish it to
+     SmartDashboard/Shuffleboard.
+  4. Generate a navgrid in the GUI, then add a separate command using
+     `AutoBuilder.pathfindToPose(...)` to drive from the robot's current simulated pose to
+     a fixed target pose (e.g., a scoring location).
+  5. Run the selected multi-path auto in simulation end-to-end, then separately trigger the
+     pathfinding command and observe it in the Field2d widget.
+
+  **Success criteria:** the auto chooser lists all authored autos; the selected
+  multi-path auto runs start to finish in simulation with no exceptions, and the named
+  command's effect is observable (console log or simulated mechanism state change) at the
+  correct point in the sequence; the `pathfindToPose` command drives the simulated robot
+  smoothly to the target pose, visible in Field2d.
+</Callout>
+
+<CodeBlock language="java" filename="RobotContainer.java">
+{`autoChooser = AutoBuilder.buildAutoChooser();
+SmartDashboard.putData("Auto Chooser", autoChooser);`}
+</CodeBlock>
+
+<Callout type="info" title="Self-check before you wrap up">
+  Before the session ends, confirm each of these (mirrors the success criteria above):
+
+  - [ ] Auto chooser is populated with every authored Auto.
+  - [ ] The selected multi-path auto runs end-to-end in sim with no exceptions.
+  - [ ] The named command fires at the correct point (visible console log or sim state
+        change).
+  - [ ] `pathfindToPose` drives the simulated robot smoothly to the target pose in Field2d.
+</Callout>
+
+## Common Pitfalls
+
+<Callout type="warning" title="Named command never fires, no error at all">
+  The string passed to a GUI event marker doesn't exactly match the string used in
+  `NamedCommands.registerCommand(...)` — there's no compile-time or runtime check, so typos
+  fail silently. Double-check spelling and registration order (must be before any
+  auto/path is built).
+</Callout>
+
+<Callout type="warning" title="Auto runs mirrored or drives off the wrong side of the field">
+  The alliance-flip `BooleanSupplier` was omitted or hardcoded in `AutoBuilder.configure()`.
+  Paths are always authored on a blue-alliance origin; wire it to
+  `DriverStation.getAlliance()`.
+</Callout>
+
+<Callout type="warning" title="Robot spins out or drives in the wrong direction entirely">
+  The drive-output consumer passed to `AutoBuilder.configure()` is treating the incoming
+  `ChassisSpeeds` as field-relative when it must be robot-relative (or vice versa in the
+  speeds supplier). This is the most common configuration bug — check both directions of
+  the wiring.
+</Callout>
+
+<Callout type="warning" title="RobotConfig.fromGUISettings() throws at startup">
+  The GUI project's `settings.json` doesn't exist yet, or wasn't deployed/synced with the
+  robot code — create/save the GUI project inside the robot project root and confirm
+  `deploy/pathplanner/settings.json` exists before running.
+</Callout>
+
+<Callout type="warning" title="Robot follows the path in the wrong shape or a stale version of it">
+  The path was edited in the GUI but the project wasn't rebuilt/redeployed, so simulation
+  is still running an old copy — always rebuild after any GUI edit.
+</Callout>
+
+<Callout type="warning" title="Holonomic robot never rotates during a path even though rotation targets are set">
+  The rotation PID constants passed to `PPHolonomicDriveController` are zero or missing —
+  heading control is a separate PID loop from translation and must be explicitly
+  configured.
+</Callout>
+
+<Callout type="warning" title="pathfindToPose throws or ignores field obstacles">
+  No `navgrid.json` exists in `deploy/pathplanner/`. Generate one from the GUI's field
+  image tool before using any pathfinding command.
+</Callout>
+
+<Callout type="warning" title="Differential-drive project won't compile after following a swerve tutorial verbatim">
+  Swerve examples pass module locations into `RobotConfig`/kinematics that don't apply to a
+  differential robot — use the differential-specific `RobotConfig` overload and
+  `PPLTVController`, not `PPHolonomicDriveController`.
+</Callout>
+
+<Callout type="warning" title="Build fails after installing PathPlannerLib with confusing dependency errors">
+  The PathPlanner GUI app version and the installed vendordep library version are from
+  different major releases — keep both on the same major version, and remove any
+  stale/duplicate vendordep JSON if the library was previously installed a different way.
+</Callout>

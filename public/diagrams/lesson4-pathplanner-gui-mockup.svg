@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 520" role="img" aria-labelledby="title desc">
+  <title id="title">Annotated PathPlanner GUI path editor mockup</title>
+  <desc id="desc">Mockup of the PathPlanner desktop GUI path editor: a field preview with a curved path made of waypoints and control points, a rotation target marker, a constraint zone overlay, and an Autos panel listing chained paths and named commands.</desc>
+  <style>
+    .panel { fill: #0f172a; }
+    .field { fill: #14532d; stroke: #475569; stroke-width: 2; }
+    .lbl { font-family: sans-serif; font-size: 13px; fill: #e2e8f0; }
+    .tag { font-family: sans-serif; font-size: 12px; fill: #f8fafc; }
+    .path { stroke: #fbbf24; stroke-width: 3; fill: none; }
+    .callout { stroke: #f87171; stroke-width: 1.5; fill: none; stroke-dasharray: 3 3; }
+  </style>
+
+  <rect x="0" y="0" width="900" height="520" fill="#1e293b"/>
+  <text x="20" y="28" class="tag" font-size="16" font-weight="600">PathPlanner &#8212; path editor (annotated mockup)</text>
+
+  <!-- field preview -->
+  <rect x="20" y="45" width="560" height="400" rx="8" class="field"/>
+  <text x="30" y="65" class="lbl">Field preview</text>
+
+  <!-- path with waypoints/control points -->
+  <path d="M80,400 C 150,250 250,420 320,300 S 480,120 540,110" class="path"/>
+  <circle cx="80" cy="400" r="8" fill="#fbbf24" stroke="#78350f" stroke-width="2"/>
+  <circle cx="540" cy="110" r="8" fill="#fbbf24" stroke="#78350f" stroke-width="2"/>
+  <circle cx="150" cy="250" r="5" fill="#38bdf8" stroke="#0c4a6e" stroke-width="1.5"/>
+  <circle cx="480" cy="120" r="5" fill="#38bdf8" stroke="#0c4a6e" stroke-width="1.5"/>
+  <line x1="80" y1="400" x2="150" y2="250" class="callout"/>
+  <line x1="540" y1="110" x2="480" y2="120" class="callout"/>
+
+  <text x="90" y="440" class="lbl">Waypoint (anchor point)</text>
+  <text x="330" y="440" class="lbl">Control point (handle, reshapes curve)</text>
+
+  <!-- rotation target marker -->
+  <g transform="translate(320,300)">
+    <circle r="10" fill="none" stroke="#a78bfa" stroke-width="2.5"/>
+    <line x1="0" y1="0" x2="22" y2="-10" stroke="#a78bfa" stroke-width="2.5"/>
+  </g>
+  <text x="330" y="330" class="lbl" fill="#c4b5fd">Rotation target marker</text>
+
+  <!-- constraint zone -->
+  <rect x="380" y="150" width="140" height="90" rx="6" fill="#ef4444" fill-opacity="0.18" stroke="#ef4444" stroke-width="1.5" stroke-dasharray="5 3"/>
+  <text x="386" y="170" class="lbl" fill="#fecaca">Constraint zone</text>
+  <text x="386" y="186" class="lbl" fill="#fecaca" font-size="11">(region speed limit)</text>
+
+  <!-- Autos panel -->
+  <rect x="600" y="45" width="280" height="400" rx="8" fill="#0f172a" stroke="#475569" stroke-width="2"/>
+  <text x="616" y="68" class="lbl" font-weight="600">Autos panel</text>
+  <rect x="616" y="82" width="248" height="34" rx="4" fill="#334155"/>
+  <text x="626" y="104" class="lbl">Path: "Test Path"</text>
+  <rect x="616" y="122" width="248" height="34" rx="4" fill="#334155"/>
+  <text x="626" y="144" class="lbl">Event marker &#8594; NamedCommand</text>
+  <rect x="616" y="162" width="248" height="34" rx="4" fill="#334155"/>
+  <text x="626" y="184" class="lbl">Path: "Path B"</text>
+  <rect x="616" y="202" width="248" height="34" rx="4" fill="#334155"/>
+  <text x="626" y="224" class="lbl">Wait command</text>
+  <text x="616" y="260" class="lbl" fill="#94a3b8" font-size="11">Chained paths + named commands</text>
+  <text x="616" y="278" class="lbl" fill="#94a3b8" font-size="11">export as one Auto JSON</text>
+</svg>
