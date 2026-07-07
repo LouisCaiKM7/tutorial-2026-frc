@@ -3,8 +3,8 @@ import type { LessonMeta } from "./types";
 import { meta as lesson01 } from "@/content/lessons/01-wpilib-structure/meta";
 import { meta as lesson02 } from "@/content/lessons/02-closed-loop-control/meta";
 import { meta as lesson03 } from "@/content/lessons/03-io-hal-architecture/meta";
-import { meta as lesson04 } from "@/content/lessons/04-autonomous-vision/meta";
-import { meta as lesson05 } from "@/content/lessons/05-advanced-patterns/meta";
+import { meta as lesson04 } from "@/content/lessons/04-autonomous-path-planning/meta";
+import { meta as lesson05 } from "@/content/lessons/05-vision-pose-estimation/meta";
 
 /** Registry of all 5 lessons, ordered by lesson number. Single source of truth for routing,
  * the lesson index, and prev/next navigation in `LessonLayout`. */

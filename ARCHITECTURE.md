@@ -200,8 +200,8 @@ content/lessons/
   01-wpilib-structure/       lecture.mdx, practice.mdx, meta.ts
   02-closed-loop-control/
   03-io-hal-architecture/
-  04-autonomous-vision/
-  05-advanced-patterns/
+  04-autonomous-path-planning/
+  05-vision-pose-estimation/
 ```
 
 `meta.ts` per lesson carries: title, objectives, timed agenda segments (`{label, minutes,

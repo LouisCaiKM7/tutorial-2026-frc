@@ -2,16 +2,9 @@ import type { LessonMeta } from "@/lib/types";
 
 /**
  * Placeholder structural metadata for Lesson 5.
- *
- * NOTE — same folder-name/content mismatch as Lesson 4, flagged rather than silently
- * resolved: ARCHITECTURE.md §6 names this folder `05-advanced-patterns`, but
- * `docs/drafts/curriculum-plan.md` makes Lesson 5 "Vision-based targeting (Limelight) and
- * pose estimation / sensor fusion" — the capstone, not a generic "advanced patterns"
- * lesson. This file's content is for the *actual* Lesson 5 topic (vision + pose
- * estimation); only the on-disk folder name follows ARCHITECTURE.md §6 literally.
  */
 export const meta: LessonMeta = {
-  id: "05-advanced-patterns",
+  id: "05-vision-pose-estimation",
   number: 5,
   title: "Vision & Pose Estimation",
   summary:

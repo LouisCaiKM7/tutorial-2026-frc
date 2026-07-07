@@ -6,10 +6,10 @@ import Lecture02 from "@/content/lessons/02-closed-loop-control/lecture.mdx";
 import Practice02 from "@/content/lessons/02-closed-loop-control/practice.mdx";
 import Lecture03 from "@/content/lessons/03-io-hal-architecture/lecture.mdx";
 import Practice03 from "@/content/lessons/03-io-hal-architecture/practice.mdx";
-import Lecture04 from "@/content/lessons/04-autonomous-vision/lecture.mdx";
-import Practice04 from "@/content/lessons/04-autonomous-vision/practice.mdx";
-import Lecture05 from "@/content/lessons/05-advanced-patterns/lecture.mdx";
-import Practice05 from "@/content/lessons/05-advanced-patterns/practice.mdx";
+import Lecture04 from "@/content/lessons/04-autonomous-path-planning/lecture.mdx";
+import Practice04 from "@/content/lessons/04-autonomous-path-planning/practice.mdx";
+import Lecture05 from "@/content/lessons/05-vision-pose-estimation/lecture.mdx";
+import Practice05 from "@/content/lessons/05-vision-pose-estimation/practice.mdx";
 
 interface LessonContentModules {
   Lecture: ComponentType;
@@ -26,6 +26,6 @@ export const lessonContent: Record<string, LessonContentModules> = {
   "01-wpilib-structure": { Lecture: Lecture01, Practice: Practice01 },
   "02-closed-loop-control": { Lecture: Lecture02, Practice: Practice02 },
   "03-io-hal-architecture": { Lecture: Lecture03, Practice: Practice03 },
-  "04-autonomous-vision": { Lecture: Lecture04, Practice: Practice04 },
-  "05-advanced-patterns": { Lecture: Lecture05, Practice: Practice05 },
+  "04-autonomous-path-planning": { Lecture: Lecture04, Practice: Practice04 },
+  "05-vision-pose-estimation": { Lecture: Lecture05, Practice: Practice05 },
 };

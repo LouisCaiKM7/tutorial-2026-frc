@@ -2,18 +2,9 @@ import type { LessonMeta } from "@/lib/types";
 
 /**
  * Placeholder structural metadata for Lesson 4.
- *
- * NOTE — folder-name/content mismatch, flagged to the main agent rather than silently
- * resolved: ARCHITECTURE.md §6 names this folder `04-autonomous-vision`, but
- * `docs/drafts/curriculum-plan.md` (the authoritative curriculum source) makes Lesson 4
- * "Autonomous routines & path planning with PathPlannerLib" and Lesson 5 "Vision-based
- * targeting ... and pose estimation" — i.e. "vision" belongs to Lesson 5, not 4. This
- * file's `title`/`objectives`/content are for the *actual* Lesson 4 topic (autonomous +
- * PathPlannerLib) per the curriculum plan; only the on-disk folder name follows
- * ARCHITECTURE.md §6 literally. See the scaffold's final report for the same flag.
  */
 export const meta: LessonMeta = {
-  id: "04-autonomous-vision",
+  id: "04-autonomous-path-planning",
   number: 4,
   title: "Autonomous Routines & Path Planning",
   summary:
