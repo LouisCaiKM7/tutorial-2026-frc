@@ -1,15 +1,169 @@
 import { Callout } from "@/components/content/Callout";
+import { Diagram } from "@/components/content/Diagram";
 
 # Vision & Pose Estimation — Practice
 
-<Callout type="info" title="Placeholder content">
-  TODO: port full hands-on content from `docs/drafts/lessons/lesson-5.md`, including
-  success criteria. This is the Lesson 5 coding agent's scope — see `AGENTS.md`.
+Three hands-on segments today: get a Limelight pipeline detecting AprilTags reliably, build
+a `VisionIO` + closed-loop aim command, and fuse a MegaTag2 pose into the pose estimator you
+already built in Lesson 4.
+
+<Callout type="exercise" title="Exercise 1: Limelight pipeline setup hands-on">
+  **Starter scaffold:** a physical Limelight (or a shared Limelight on a tripod pointed at a
+  printed AprilTag) connected to a laptop/robot radio network, plus your Lesson 4 project
+  checked out.
+
+  **Steps:**
+  1. Connect to your Limelight's web UI and confirm it appears on the network.
+  2. Create/select a pipeline, set it to Fiducial Markers, tag family 36h11, and the correct
+     tag size.
+  3. Point the camera at a printed AprilTag and confirm the UI shows a green detection box
+     with the correct tag ID.
+  4. Tune exposure so the tag is detected reliably at a distance of ~3-4 meters and from an
+     angle (not just head-on).
+  5. Note your pipeline index (0-9) — you'll reference it in code next segment.
+
+  **Success criteria:** the web UI's Output tab shows a non-zero `tv` (valid target) with a
+  stable `tx`/`ty`/`ta` while the tag is in frame, and detection does not flicker on/off when
+  the camera is held reasonably steady.
+
+  Checklist:
+  - [ ] Web UI reachable
+  - [ ] Pipeline type = Fiducial Markers
+  - [ ] Tag family = 36h11
+  - [ ] Tag size set correctly
+  - [ ] `tv = 1` with stable tx/ty at 3-4m and off-angle
 </Callout>
 
-<Callout type="exercise" title="Exercise: implement VisionIO and fuse pose estimates">
-  TODO: port the hands-on task list and success criteria.
+<Callout type="exercise" title="Exercise 2: Build VisionIO + closed-loop aim command">
+  **Starter scaffold:** the Lesson 4 project (IO-abstracted swerve/differential drivetrain,
+  PathPlannerLib autos, working pose estimator) plus a provided empty `VisionIO.java`
+  interface stub and `LimelightHelpers.java` already dropped into the project.
+
+  **Steps:**
+  1. Finish the `VisionIO` interface (`VisionIOInputs` with `hasTarget`, `tx`, `ty`, `ta`) and
+     implement `VisionIOLimelight`.
+  2. Add a `Vision` subsystem that owns a `VisionIO` and exposes `getTx()`/`hasTarget()` to
+     commands (following the same subsystem-wraps-IO shape as the drivetrain).
+  3. Write an `AimAtTarget` command: a `PIDController` on `tx` (setpoint 0), output clamped
+     and fed as the drivetrain's rotation input; add a minimum-command constant so the
+     drivetrain doesn't stall out from static friction when the error is small.
+  4. Wire the command to a joystick button (hold-to-aim) in `RobotContainer`, alongside
+     normal teleop drive.
+  5. Test at a physical station: hold the button while a tag is off-center and confirm the
+     robot (or simulated heading readout, if no physical drivetrain is available at that
+     station) rotates to center it.
+
+  **Success criteria:** with the tag visibly off-center, holding the aim button drives `tx`
+  toward 0 and the robot/sim heading stabilizes with `tx` within about ±1-2 degrees, without
+  oscillating continuously (P tuned too aggressively) or stalling short of centered (missing
+  or too-small minimum-command term).
+</Callout>
+
+<Diagram
+  src="/diagrams/lesson5-vision-io-block-diagram.svg"
+  alt="Block diagram: Limelight to tx to PID controller to drivetrain rotation command, with a minimum-command branch shown as an additive term near zero error."
+  caption="The AimAtTarget signal chain: Limelight → tx → PID → drivetrain, plus the minimum-command term."
+/>
+
+<Callout type="warning" title="Oscillation? Cut P, don't add D first">
+  If the robot oscillates around the target, your P gain is probably too high — cut it,
+  don't reach for a D term first.
+</Callout>
+
+<Callout type="exercise" title="Exercise 3: Fusing vision pose + validation">
+  **Starter scaffold:** same project as Exercise 2, now with `AimAtTarget` working; the
+  drivetrain's pose estimator from Lesson 4 already logging pose to
+  SmartDashboard/Elastic/AdvantageScope.
+
+  **Steps:**
+  1. Extend `VisionIOInputs` to include the MegaTag2 pose estimate fields (`Pose2d`,
+     timestamp, tag count).
+  2. In `VisionIOLimelight.updateInputs()`, call `LimelightHelpers.SetRobotOrientation` with
+     the drivetrain's current gyro yaw, then read `getBotPoseEstimate_wpiBlue_MegaTag2`.
+  3. In the drivetrain subsystem's periodic loop, guard-check the vision inputs and call
+     `addVisionMeasurement` with an appropriate std-dev vector when a valid estimate exists.
+  4. Validate: manually drive (or nudge, on a tripod-mounted test) the robot/camera away from
+     its last known pose, bring a tag into view, and confirm the pose estimator's reported
+     position visibly snaps/corrects toward the tag's known field location on the
+     dashboard/AdvantageScope field view rather than continuing to drift.
+  5. Stretch goal: try deliberately setting the std devs very low (over-trusting vision) and
+     observe jittery/noisy pose jumps, then raise them back — reinforcing what the parameter
+     physically does.
+
+  **Success criteria:** with a tag visible, the displayed estimated pose converges toward the
+  tag's known field position within a couple of seconds and stays stable (no jumping) when
+  the tag is lost from view; deliberately-bad std devs (too low) visibly cause pose jitter,
+  confirming you understand the tuning knob.
+</Callout>
+
+<Diagram
+  src="/diagrams/lesson5-stddev-comparison.svg"
+  alt="Two panels comparing pose-estimator behavior at low vs. high vision standard deviations: low std dev shows a jittery/jumpy pose trace, high std dev shows a smooth, slow-to-correct trace."
+  caption="Std devs too low: jittery pose. Std devs too high: smooth but slow to correct real drift."
+/>
+
+## Common Pitfalls
+
+<Callout type="warning" title="Limelight web UI unreachable from a laptop">
+  Usually a networking/mDNS issue — try the numeric team IP (`10.TE.AM.11:5801`) instead of
+  `limelight.local:5801`, and confirm the laptop is on the same network/radio as the
+  Limelight.
+</Callout>
+
+<Callout type="warning" title="Tag detected inconsistently / flickers on and off">
+  Almost always exposure or motion blur — lower exposure first; if that doesn't help, check
+  the tag isn't glossy/reflective or physically damaged/warped, and confirm tag size in the
+  pipeline matches the physically printed tag.
+</Callout>
+
+<Callout type="warning" title="tx/ty seem to jump to 0 or stale values when no tag visible">
+  Always gate on `getTV()`/`hasTarget` before trusting `tx`/`ty` — a value of 0 with `tv=0`
+  means "no target," not "target is centered."
+</Callout>
+
+<Callout type="warning" title="Aim command oscillates and never settles">
+  P gain too high for the achievable loop rate/mechanical response — reduce P before adding
+  D; also confirm the minimum-command constant isn't itself larger than needed (an oversized
+  minimum command causes overshoot past zero error).
+</Callout>
+
+<Callout type="warning" title="Aim command stalls a few degrees off center and never fully corrects">
+  Classic static-friction deadband — the PID output near zero error is smaller than what the
+  drivetrain needs to actually move; add/increase the minimum-command term.
+</Callout>
+
+<Callout type="warning" title='Pose estimator "teleports" or jitters wildly after adding vision'>
+  Vision standard deviations set too low (over-trusting a single, possibly noisy/single-tag
+  estimate) — raise std devs, and confirm you are gating on tag count/ambiguity before
+  calling `addVisionMeasurement` at all.
+</Callout>
+
+<Callout type="warning" title="Pose estimator never corrects, keeps drifting">
+  Standard deviations set too high (effectively ignoring vision), or `addVisionMeasurement` is
+  never actually being called — log a counter of vision updates applied to check it's firing,
+  and check the `hasTarget`/tag-count guard isn't permanently false due to a pipeline
+  misconfiguration from Exercise 1.
+</Callout>
+
+<Callout type="warning" title="Using the wrong timestamp for addVisionMeasurement">
+  Passing `Timer.getFPGATimestamp()` at the moment you read the value instead of the camera's
+  own reported capture timestamp silently breaks latency compensation and biases the fused
+  pose — always use the timestamp bundled with `LimelightHelpers`' pose-estimate object.
+</Callout>
+
+<Callout type="warning" title="MegaTag2 pose looks wrong/rotated">
+  `SetRobotOrientation()` was never called, or is being called with stale/wrong-units gyro yaw
+  (degrees vs. radians mismatch, or forgetting to call it every loop before reading the pose)
+  — MegaTag2 silently degrades to a bad estimate without an explicit error if this is missed.
+</Callout>
+
+<Callout type="warning" title="Confusing MegaTag1 and MegaTag2 API calls">
+  They are separate methods (`getBotPoseEstimate_wpiBlue` vs.
+  `getBotPoseEstimate_wpiBlue_MegaTag2`) with different assumptions (MegaTag2 requires fresh
+  robot orientation) — mixing them up (e.g., calling MegaTag2's getter without ever setting
+  orientation) is a common copy-paste error.
 </Callout>
 
 Use the WPILib Workbench panel below to write and run this exercise's code, and the AI
-assistant if you get stuck.
+assistant if you get stuck — it only knows what's been taught up to this section (see
+`ARCHITECTURE.md` §5).

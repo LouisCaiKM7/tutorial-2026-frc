@@ -1,0 +1,40 @@
+<svg viewBox="0 0 820 260" xmlns="http://www.w3.org/2000/svg" font-family="system-ui, sans-serif">
+  <rect width="820" height="260" fill="#f8fafc"/>
+  <defs>
+    <marker id="arrow2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#334155"/>
+    </marker>
+  </defs>
+
+  <rect x="30" y="80" width="140" height="60" rx="6" fill="#ede9fe" stroke="#a78bfa"/>
+  <text x="100" y="105" text-anchor="middle" font-size="13" fill="#0f172a">Limelight</text>
+  <text x="100" y="122" text-anchor="middle" font-size="11" fill="#475569">(VisionIOLimelight)</text>
+
+  <line x1="170" y1="110" x2="230" y2="110" stroke="#334155" stroke-width="2" marker-end="url(#arrow2)"/>
+  <text x="200" y="98" text-anchor="middle" font-size="11" fill="#334155">tx</text>
+
+  <rect x="230" y="80" width="160" height="60" rx="6" fill="#dbeafe" stroke="#60a5fa"/>
+  <text x="310" y="105" text-anchor="middle" font-size="13" fill="#0f172a">PIDController</text>
+  <text x="310" y="122" text-anchor="middle" font-size="11" fill="#475569">setpoint tx = 0</text>
+
+  <line x1="390" y1="110" x2="450" y2="110" stroke="#334155" stroke-width="2" marker-end="url(#arrow2)"/>
+
+  <circle cx="470" cy="110" r="18" fill="#fef3c7" stroke="#fbbf24"/>
+  <text x="470" y="115" text-anchor="middle" font-size="16" fill="#0f172a">+</text>
+
+  <line x1="488" y1="110" x2="550" y2="110" stroke="#334155" stroke-width="2" marker-end="url(#arrow2)"/>
+
+  <rect x="550" y="80" width="220" height="60" rx="6" fill="#dcfce7" stroke="#4ade80"/>
+  <text x="660" y="105" text-anchor="middle" font-size="13" fill="#0f172a">Drivetrain rotation input</text>
+  <text x="660" y="122" text-anchor="middle" font-size="11" fill="#475569">AimAtTarget command output</text>
+
+  <!-- minimum command branch -->
+  <line x1="470" y1="128" x2="470" y2="190" stroke="#334155" stroke-width="2"/>
+  <line x1="470" y1="190" x2="470" y2="190" stroke="#334155" stroke-width="2"/>
+  <path d="M 470 190 L 470 128" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#arrow2)"/>
+  <rect x="380" y="190" width="180" height="46" rx="6" fill="#fee2e2" stroke="#f87171"/>
+  <text x="470" y="210" text-anchor="middle" font-size="11" fill="#7f1d1d">+ minimum command</text>
+  <text x="470" y="226" text-anchor="middle" font-size="11" fill="#7f1d1d">(near-zero error term)</text>
+
+  <text x="410" y="30" text-anchor="middle" font-size="16" font-weight="600" fill="#0f172a">Closed-loop aim: Limelight → tx → PID → drivetrain</text>
+</svg>

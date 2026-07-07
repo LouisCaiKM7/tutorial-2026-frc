@@ -1,16 +1,338 @@
 import { Callout } from "@/components/content/Callout";
+import { CodeBlock } from "@/components/content/CodeBlock";
+import { Diagram } from "@/components/content/Diagram";
 
 # Vision & Pose Estimation — Lecture
 
-<Callout type="info" title="Placeholder content">
-  TODO: port full lecture content from `docs/drafts/lessons/lesson-5.md`. This is the
-  Lesson 5 coding agent's scope — see `AGENTS.md`.
+This is the capstone lesson of the course. You already have an IO-abstracted,
+simulation-ready drivetrain (Lesson 3) and a working pose estimator driving planned paths
+(Lesson 4). Today you add a camera to it. A Limelight running an AprilTag/fiducial pipeline
+becomes a new `VisionIO` implementation — structurally no different from the drivetrain's
+`GyroIO` or motor IOs — that reports a candidate robot pose plus a timestamp. You'll read
+that data first as raw `tx`/`ty`/`ta` targeting numbers for a closed-loop "aim at target"
+command (reusing the PID skills from Lesson 2), and then as a full field-relative pose
+(MegaTag/MegaTag2) fused into the pose estimator already running from Lesson 4. We'll close
+by comparing Limelight to PhotonVision so you understand this is a category of tool, not one
+vendor's product.
+
+## Why vision, and where it fits in the stack
+
+Let's recap the course arc explicitly: Lesson 1 gave you the skeleton, Lesson 2 gave you
+precise closed-loop actuation, Lesson 3 gave you an architecture where hardware is swappable
+behind interfaces, Lesson 4 used all of that to drive a pre-planned path autonomously.
+Today's question: how does the robot *actually* know where it is on the field, and how does
+it aim precisely at something without a human driver's eyes?
+
+Wheel + gyro odometry (Lesson 4) drifts over a match — small errors in wheel diameter, scrub
+during defense, gyro drift all accumulate. A camera that can see fixed, known field landmarks
+(AprilTags) gives an absolute position fix that doesn't drift, at the cost of being noisier
+and only available when tags are visible.
+
+Frame the camera architecturally as **just another sensor behind an IO interface** — exactly
+like the gyro or the encoder was in Lesson 3. It reports some inputs (tag visibility,
+tx/ty/ta, or a candidate pose + timestamp) every loop, and the rest of the robot code doesn't
+care whether that came from a real Limelight, a PhotonVision camera, or a sim stub.
+
+There are two distinct use cases that are easy to conflate:
+
+1. **Targeting** — "turn/drive so a specific thing is centered in view." A closed-loop
+   control problem solved with PID on `tx`. No field coordinates needed.
+2. **Localization** — "where am I on the field." This needs the camera to see a tag with a
+   *known field position* and produces a pose estimate that gets fused with odometry.
+
+<Callout type="tip" title="Rifle scope vs. GPS">
+  Think of `tx`/`ty`/`ta` as a hunter's rifle scope reticle — it only tells you "target is X
+  degrees left of center," nothing about the map. MegaTag pose estimation is more like GPS —
+  it tells you "you're standing at this X, Y on the map," and you can throw that GPS fix away
+  and take just the compass (heading) if you trust your compass more.
 </Callout>
 
-## Vision as an IO-abstracted sensor
+<Callout type="warning" title="Misconception: vision replaces odometry">
+  `addVisionMeasurement` does **not** replace odometry. It's a Kalman-filter-style
+  *correction* applied on top of continuous odometry — the estimator still needs wheel/gyro
+  updates every loop; vision just nudges it back toward truth periodically.
+</Callout>
 
-TODO: port the Limelight/PhotonVision content, framed as another IO implementation.
+<Diagram
+  src="/diagrams/lesson5-stack-diagram.svg"
+  alt="Layered stack diagram: Lesson 1 command-based skeleton at the bottom, then closed-loop control, IO abstraction, autonomous/pose estimation, and vision on top, with vision feeding into both closed-loop control (targeting) and pose estimation (localizing)."
+  caption="Vision feeds two different jobs: aiming (tx/ty, no field coordinates) vs. localizing (fused Pose2d)."
+/>
 
-## Pose estimation & sensor fusion
+## Limelight pipeline setup (AprilTag/fiducial)
 
-TODO: port the pose-estimator math intuition and fusion content.
+Open the Limelight web UI at `http://limelight.local:5801` (or `http://10.TE.AM.11:5801` on
+the FRC team network). There are three tabs worth knowing: Input, the fiducial-specific
+settings, and Output.
+
+In the **Input** tab, set Pipeline Type to "Fiducial Markers." There's a resolution
+trade-off: higher resolution gives better 3D pose accuracy at range but costs framerate;
+640x480 is common for pure 2D/close-range tracking.
+
+In the fiducial-specific settings, set the tag family to **AprilTag Classic 36h11** (the FRC
+standard) and set the tag size — 165.1 mm for current-era FRC tags, but this changes with
+field/game year, so always check the current game manual.
+
+A few tuning knobs worth demoing:
+
+- Reduce **exposure** to fight motion blur while driving — stop reducing once tags start
+  dropping out.
+- Increase **Detector Downscale** to trade accuracy for framerate.
+- Use the **ID filter** or raise **Quality Threshold** if spurious/incorrect tag IDs show up.
+
+Watch the live camera stream with tag outlines/IDs overlaid to confirm detection, and watch
+the Output tab's raw JSON / NetworkTables values updating live as you move the camera.
+
+<Callout type="tip" title="Focusing a lens">
+  Tuning a pipeline is like focusing a camera lens and picking ISO — you're trading
+  noise/blur against how much light/detail you actually need for the job.
+</Callout>
+
+<Callout type="warning" title="Misconception: one pipeline fits every condition">
+  Competition lighting varies by venue. Teams often keep 2-3 saved pipelines (e.g., different
+  exposure settings) and switch via `LimelightHelpers.setPipelineIndex()`.
+</Callout>
+
+<Diagram
+  src="/diagrams/lesson5-limelight-pipeline-ui.svg"
+  alt="Annotated mockup of the Limelight web UI Input tab showing Pipeline Type, resolution, tag family, and tag size fields with callouts."
+  caption="The Input tab fields you'll set every time: pipeline type, resolution, tag family, tag size."
+/>
+
+## Reading targeting data: LimelightHelpers, tx/ty/ta, and a VisionIO interface
+
+`LimelightHelpers.java` is a single-file helper class Limelight publishes, dropped straight
+into `frc.robot`. It's used as static method calls — no instantiation needed — with one
+Limelight identified per NetworkTables name string (default `"limelight"`).
+
+The basic reads are `LimelightHelpers.getTX(name)`, `getTY(name)`, `getTA(name)`, and
+`getTV(name)` (is a valid target visible at all). These are in the *camera's* frame — degrees
+off-center — not field coordinates.
+
+The pose-based reads used for localization are `LimelightHelpers.getBotPoseEstimate_wpiBlue(name)`
+(MegaTag1) and `getBotPoseEstimate_wpiBlue_MegaTag2(name)` (MegaTag2) — both return a
+`PoseEstimate` object bundling a `Pose2d`, a timestamp, and tag-count/ambiguity info,
+specifically designed to be handed straight to `addVisionMeasurement`.
+
+Now connect this to Lesson 3's IO pattern: define a `VisionIO` interface with an
+`updateInputs(VisionIOInputs inputs)` method and an `Inputs` class holding fields like
+`hasTarget`, `tx`, `ty`, `ta`. Write `VisionIOLimelight implements VisionIO` that calls
+`LimelightHelpers` under the hood, and a `VisionIOSim`/no-op stub that reports "no target"
+for anyone without hardware in front of them — mirroring exactly the real/sim split used for
+the drivetrain in Lessons 3-4.
+
+<CodeBlock language="java" filename="VisionIO.java">
+{`public interface VisionIO {
+    class VisionIOInputs {
+        public boolean hasTarget = false;
+        public double tx = 0.0;
+        public double ty = 0.0;
+        public double ta = 0.0;
+    }
+
+    /** Called every periodic() cycle by the Vision subsystem. */
+    void updateInputs(VisionIOInputs inputs);
+}`}
+</CodeBlock>
+
+<CodeBlock language="java" filename="VisionIOLimelight.java">
+{`public class VisionIOLimelight implements VisionIO {
+    private final String limelightName;
+
+    public VisionIOLimelight(String limelightName) {
+        this.limelightName = limelightName;
+    }
+
+    @Override
+    public void updateInputs(VisionIOInputs inputs) {
+        inputs.hasTarget = LimelightHelpers.getTV(limelightName);
+        inputs.tx = LimelightHelpers.getTX(limelightName);
+        inputs.ty = LimelightHelpers.getTY(limelightName);
+        inputs.ta = LimelightHelpers.getTA(limelightName);
+    }
+}`}
+</CodeBlock>
+
+<CodeBlock language="java" filename="VisionIOSim.java">
+{`/** No-op stub for stations without a physical Limelight. Always reports "no target." */
+public class VisionIOSim implements VisionIO {
+    @Override
+    public void updateInputs(VisionIOInputs inputs) {
+        inputs.hasTarget = false;
+        inputs.tx = 0.0;
+        inputs.ty = 0.0;
+        inputs.ta = 0.0;
+    }
+}`}
+</CodeBlock>
+
+<Callout type="tip" title="LimelightHelpers is a thin driver">
+  `LimelightHelpers` is a thin driver, same category as a motor controller's vendor API from
+  Lesson 2 — you don't put it directly in your subsystem/command logic, you wrap it in an IO
+  layer so the rest of the code never imports it directly.
+</Callout>
+
+<Callout type="warning" title="Don't call LimelightHelpers directly in execute()">
+  Calling `getTX()` from inside a command's `execute()` every loop is fine functionally, but
+  it breaks the IO pattern's testability. Route it through `VisionIO.updateInputs()` like
+  every other sensor so sim/replay keeps working and logging captures it automatically.
+</Callout>
+
+## MegaTag / MegaTag2 pose estimation concepts
+
+Zoom out from "aim at one tag" to "use tags to know my field pose." A single AprilTag
+detection can, in principle, be turned into a full 3D pose of the camera relative to that tag
+(since the tag's field position and orientation are known from the field layout) — this is
+what MegaTag does.
+
+**MegaTag1's problem:** with only one tag visible, the pose solution can be ambiguous —
+multiple candidate poses fit the same image, a classic "pose ambiguity" issue in single-tag
+PnP solves. Accuracy and robustness improve a lot with multiple simultaneous tags, but
+multi-tag visibility isn't always available on a real field.
+
+**MegaTag2 fixes this** by using the robot's known heading (from the gyro) as an additional
+constraint. Call `LimelightHelpers.SetRobotOrientation(name, yaw, ...)` every loop with your
+gyro yaw *before* reading the MegaTag2 pose. This removes the ambiguity and gives good
+single-tag estimates too, which is why it's the generally recommended default today.
+
+Important asymmetry: because MegaTag2 leans on your gyro for heading, its own heading output
+is *not* independent information. Teams typically set a very high (untrusted) standard
+deviation on the heading component of the vision measurement and a much lower one on x/y, so
+the pose estimator keeps trusting the gyro for rotation but accepts the vision fix for
+position.
+
+<Callout type="tip" title="Hiker with a compass">
+  MegaTag2 is like a hiker using a known landmark plus their own compass reading to fix their
+  map position — the compass (gyro) is assumed correct, so the landmark sighting mainly
+  refines "where," not "which way I'm facing."
+</Callout>
+
+<Callout type="warning" title="Misconception: more tags = always better, don't filter">
+  In practice you should still reject vision updates when tag count is 0, ambiguity is high,
+  or the robot is spinning fast (motion blur) — otherwise you feed bad data into the filter.
+  This is "reject if 0 tags" / "reject if angular velocity too high" logic, standard in
+  example code.
+</Callout>
+
+<Diagram
+  src="/diagrams/lesson5-megatag-ambiguity.svg"
+  alt="Two panels: MegaTag1 single-tag pose ambiguity showing two plausible camera poses fitting one tag image, versus MegaTag2 with a gyro-heading arrow constraining the solution to one pose."
+  caption="MegaTag1's single-tag ambiguity vs. MegaTag2's heading-constrained single solution."
+/>
+
+## Fusing vision pose into the pose estimator
+
+Recall from Lesson 4: the drivetrain already runs a
+`SwerveDrivePoseEstimator`/`DifferentialDrivePoseEstimator`, updated every loop with
+`updateWithTime(timestamp, gyroAngle, wheelPositions/speeds)`.
+
+Adding a vision correction is one more call: each loop (or whenever a new estimate is
+available), call `poseEstimator.addVisionMeasurement(visionPose, timestampSeconds,
+visionStdDevs)`. The `timestampSeconds` must be the *capture* timestamp reported by the
+camera (accounting for pipeline latency), not `Timer.getFPGATimestamp()` at the moment you
+read it in code — `LimelightHelpers`' `PoseEstimate` already returns this adjusted timestamp
+for you.
+
+`visionStdDevs` is constructed as `VecBuilder.fill(x, y, theta)`: smaller values mean "trust
+this measurement more." A simple heuristic: scale up std devs (trust vision less) as tag
+distance increases or when only one tag is visible; use a very high theta std dev with
+MegaTag2 for the reasons discussed above.
+
+<CodeBlock language="java" filename="Drivetrain.java (periodic excerpt)">
+{`@Override
+public void periodic() {
+    // ... existing odometry update via updateWithTime() ...
+
+    if (visionInputs.hasTarget && visionInputs.tagCount > 0) {
+        poseEstimator.addVisionMeasurement(
+            visionInputs.estimatedPose,
+            visionInputs.timestampSeconds,
+            VecBuilder.fill(xStdDev, yStdDev, thetaStdDev));
+    }
+}`}
+</CodeBlock>
+
+Always guard: only call `addVisionMeasurement` when `hasTarget` is true, tag count is greater
+than zero, and (optionally) the estimated pose is on the field / not a wild outlier — never
+feed a zero/garbage pose into the filter.
+
+<Callout type="tip" title="Correcting dead reckoning with a star sighting">
+  `addVisionMeasurement` is like periodically correcting a ship's dead-reckoning position
+  with a star sighting — you don't throw away the compass-and-speed estimate between
+  sightings, you nudge it when a good sighting comes in.
+</Callout>
+
+<Callout type="warning" title="Misconception: use resetPosition() instead">
+  `resetPosition()` throws away all prior odometry history and hard-sets the pose —
+  appropriate only at match start / known field reset points, not as the steady-state fusion
+  mechanism. `addVisionMeasurement` is what should run continuously.
+</Callout>
+
+<Diagram
+  src="/diagrams/lesson5-timestamp-latency.svg"
+  alt="Timeline diagram showing capture timestamp vs. publish timestamp vs. read timestamp vs. now, illustrating why the pose estimator needs the camera's own timestamp for latency compensation."
+  caption="Use the camera's own capture/publish timestamp, never the moment your code happens to read it."
+/>
+
+## PhotonVision vs. Limelight, wrap-up, capstone recap
+
+PhotonVision is the major open-source alternative: free software you run on your own
+coprocessor (e.g., Raspberry Pi, Orange Pi) with a supported USB/CSI camera, versus
+Limelight's turnkey packaged camera + compute + software product you buy as one unit.
+
+| | Limelight | PhotonVision |
+|---|---|---|
+| Cost | Higher (packaged hardware + software) | Lower (bring your own camera/coprocessor) |
+| Setup effort | Low — flash, point, configure via web UI | Higher — choose/assemble/calibrate hardware |
+| Hardware flexibility | Fixed to Limelight's hardware | Choose your own camera/coprocessor, multiple cameras per board |
+| Support model | Vendor-polished, turnkey | Open-source community |
+
+Rough decision framing for a team: Limelight trades money for setup time and support polish —
+good for teams with less mentor bandwidth for embedded Linux/camera calibration work.
+PhotonVision trades setup/maintenance effort for lower cost and more hardware flexibility —
+good for teams with more software mentor capacity or tighter budgets, or who want multiple
+cameras per coprocessor.
+
+The *concepts* transfer directly: PhotonVision also has a pipeline-based web UI for AprilTag
+pipelines, its own helper API (`PhotonCamera`/`PhotonTrackedTarget`/`PhotonPoseEstimator`)
+that plays the same tx/ty/pose role as `LimelightHelpers`, and its own `PhotonPoseEstimator`
+designed to feed `addVisionMeasurement` the same way. The IO-abstraction skill from this
+lesson — a `VisionIO` interface — is exactly what would let a team swap vendors later without
+touching command/subsystem logic.
+
+<Callout type="warning" title="Misconception: PhotonVision and Limelight are totally different to program">
+  At the WPILib integration boundary, both ultimately hand you "a candidate `Pose2d` plus a
+  timestamp" (or tx/ty numbers) — the vendor-specific code is entirely contained in the
+  `VisionIO` implementation, which is the whole point of having designed it that way.
+</Callout>
+
+**Capstone recap:** walk the full chain built across the course — Lesson 1's command-based
+skeleton runs Lesson 2's PID-controlled subsystems, which Lesson 3 made swappable/simulatable
+via the IO pattern, which Lesson 4 drove autonomously along planned paths using pose
+estimation, which Lesson 5 just made *more accurate* by fusing in vision — and closed the
+"aim precisely at something" loop using the exact same PID skill from Lesson 2. This is what
+a real competitive robot codebase looks like.
+
+<Diagram
+  src="/diagrams/lesson5-stack-diagram.svg"
+  alt="The same five-lesson stack diagram from the beginning of this lesson, now representing the complete course arc."
+  caption="The same stack from the start of this lesson — now every layer is built and wired together."
+/>
+
+## Reference Links
+
+- [Pipeline Setup](https://docs.limelightvision.io/docs/docs-limelight/getting-started/pipelines) — walkthrough of pipeline types and settings; primary reference for pipeline setup.
+- [Limelight Zero-Code Robotic Perception (Getting Started Summary)](https://docs.limelightvision.io/docs/docs-limelight/getting-started/summary) — orientation for first-time setup/networking, useful before configuring a pipeline.
+- [Tracking AprilTags](https://docs.limelightvision.io/docs/docs-limelight/pipeline-apriltag/apriltags) — tag family/size settings and fiducial-specific tuning knobs.
+- [FRC Programming with LimelightLib (WPILib Java & C++)](https://docs.limelightvision.io/docs/docs-limelight/apis/limelight-lib) — install/usage instructions for `LimelightHelpers.java`.
+- [LimelightHelpers Java Reference](https://limelightlib-wpijava-reference.limelightvision.io/frc/robot/LimelightHelpers.html) — full method-by-method reference; keep this open while building `VisionIOLimelight`.
+- [NetworkTables API](https://docs.limelightvision.io/docs/docs-limelight/apis/complete-networktables-api) — authoritative definitions of tx/ty/ta/tv and other raw NT keys.
+- [Aiming With Visual Servoing](https://docs.limelightvision.io/docs/docs-limelight/tutorials/tutorial-aiming-with-visual-servoing) — the canonical PID-on-tx aiming tutorial and minimum-command trick.
+- [Robot Localization with MegaTag](https://docs.limelightvision.io/docs/docs-limelight/pipeline-apriltag/apriltag-robot-localization) — MegaTag1 concepts and ambiguity discussion.
+- [Robot Localization with MegaTag2](https://docs.limelightvision.io/docs/docs-limelight/pipeline-apriltag/apriltag-robot-localization-megatag2) — MegaTag2 concepts, `SetRobotOrientation` usage, and std-dev guidance.
+- [Localization with MegaTag (swerve pose estimation tutorial)](https://docs.limelightvision.io/docs/docs-limelight/tutorials/tutorial-swerve-pose-estimation) — worked example fusing MegaTag/MegaTag2 into a swerve pose estimator.
+- [Pose Estimators — WPILib Docs](https://docs.wpilib.org/en/stable/docs/software/advanced-controls/state-space/state-space-pose-estimators.html) — conceptual explanation of `*DrivePoseEstimator` classes, latency compensation, and std devs.
+- [SwerveDrivePoseEstimator (WPILib Java API)](https://github.wpilib.org/allwpilib/docs/release/java/edu/wpi/first/math/estimator/SwerveDrivePoseEstimator.html) — exact method signatures for `addVisionMeasurement`/`updateWithTime` for swerve-based projects.
+- [DifferentialDrivePoseEstimator (WPILib Java API)](https://github.wpilib.org/allwpilib/docs/release/java/edu/wpi/first/math/estimator/DifferentialDrivePoseEstimator.html) — same, for differential-drive-based projects.
+- [PhotonVision Docs — About PhotonVision](https://docs.photonvision.org/en/latest/docs/description.html) — background on the open-source alternative.
+- [PhotonVision Docs — Using WPILib Pose Estimation, Simulation, and PhotonVision Together](https://docs.photonvision.org/en/latest/docs/examples/poseest.html) — the PhotonVision-side equivalent of the fusion workflow taught in this lesson.

@@ -1,0 +1,34 @@
+<svg viewBox="0 0 820 240" xmlns="http://www.w3.org/2000/svg" font-family="system-ui, sans-serif">
+  <rect width="820" height="240" fill="#f8fafc"/>
+  <text x="410" y="34" text-anchor="middle" font-size="16" font-weight="600" fill="#0f172a">Which timestamp goes to addVisionMeasurement?</text>
+
+  <line x1="60" y1="130" x2="760" y2="130" stroke="#334155" stroke-width="2"/>
+
+  <!-- t_capture -->
+  <circle cx="140" cy="130" r="6" fill="#16a34a"/>
+  <text x="140" y="160" text-anchor="middle" font-size="12" fill="#166534" font-weight="600">t_capture</text>
+  <text x="140" y="178" text-anchor="middle" font-size="10" fill="#475569">image sensor exposes frame</text>
+
+  <!-- pipeline latency bracket -->
+  <line x1="150" y1="100" x2="430" y2="100" stroke="#f97316" stroke-width="1.5"/>
+  <text x="290" y="90" text-anchor="middle" font-size="11" fill="#c2410c">pipeline latency (capture → NT publish)</text>
+
+  <!-- t_publish -->
+  <circle cx="440" cy="130" r="6" fill="#f97316"/>
+  <text x="440" y="160" text-anchor="middle" font-size="12" fill="#c2410c" font-weight="600">t_publish</text>
+  <text x="440" y="178" text-anchor="middle" font-size="10" fill="#475569">PoseEstimate.timestampSeconds</text>
+  <text x="440" y="192" text-anchor="middle" font-size="10" fill="#475569">(already latency-adjusted for you)</text>
+
+  <!-- t_read -->
+  <circle cx="620" cy="130" r="6" fill="#2563eb"/>
+  <text x="620" y="160" text-anchor="middle" font-size="12" fill="#1d4ed8" font-weight="600">t_read</text>
+  <text x="620" y="178" text-anchor="middle" font-size="10" fill="#475569">robot code reads the NT value</text>
+
+  <!-- t_now -->
+  <circle cx="720" cy="130" r="6" fill="#dc2626"/>
+  <text x="720" y="160" text-anchor="middle" font-size="12" fill="#b91c1c" font-weight="600">t_now</text>
+  <text x="720" y="178" text-anchor="middle" font-size="10" fill="#475569">Timer.getFPGATimestamp()</text>
+
+  <rect x="60" y="200" width="700" height="30" rx="4" fill="#fee2e2" stroke="#f87171"/>
+  <text x="410" y="220" text-anchor="middle" font-size="11" fill="#7f1d1d">Use t_capture / t_publish for addVisionMeasurement — never t_now, or latency compensation silently breaks</text>
+</svg>
