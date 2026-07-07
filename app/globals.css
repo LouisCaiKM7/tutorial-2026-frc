@@ -1,0 +1,10 @@
+@import "tailwindcss";
+
+/* Class-based dark mode (next-themes sets `class="dark"` on <html>) rather than relying
+   purely on prefers-color-scheme — ARCHITECTURE.md §3 requires a manual override for
+   classroom projector use, not just OS-preference-driven dark mode. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+html {
+  color-scheme: light dark;
+}
