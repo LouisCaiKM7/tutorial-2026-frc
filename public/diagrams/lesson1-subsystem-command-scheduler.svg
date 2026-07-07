@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 360" role="img" aria-labelledby="title desc">
+  <title id="title">Subsystem / Command / Scheduler relationship</title>
+  <desc id="desc">RobotContainer creates a DriveSubsystem and an ArcadeDriveCommand. ArcadeDriveCommand calls addRequirements on DriveSubsystem. CommandScheduler has arrows to and from both, calling execute() each loop and enforcing the requirement lock.</desc>
+  <style>
+    .rc { fill: #fef9c3; stroke: #a16207; stroke-width: 2; }
+    .ds { fill: #dbeafe; stroke: #1d4ed8; stroke-width: 2; }
+    .cmd { fill: #dcfce7; stroke: #15803d; stroke-width: 2; }
+    .sch { fill: #fce7f3; stroke: #a21caf; stroke-width: 2; }
+    .lbl { font: 600 14px system-ui, sans-serif; fill: #0f172a; }
+    .sub { font: 400 11px system-ui, sans-serif; fill: #334155; }
+    .arrow { stroke: #64748b; stroke-width: 2; fill: none; marker-end: url(#ah4); }
+    @media (prefers-color-scheme: dark) {
+      .rc { fill: #422006; stroke: #facc15; }
+      .ds { fill: #172554; stroke: #60a5fa; }
+      .cmd { fill: #052e16; stroke: #4ade80; }
+      .sch { fill: #4a044e; stroke: #e879f9; }
+      .lbl { fill: #f1f5f9; }
+      .sub { fill: #cbd5e1; }
+      .arrow { stroke: #cbd5e1; }
+    }
+  </style>
+  <defs>
+    <marker id="ah4" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#64748b" />
+    </marker>
+  </defs>
+
+  <rect x="330" y="20" width="180" height="60" rx="8" class="rc" />
+  <text x="420" y="55" text-anchor="middle" class="lbl">RobotContainer</text>
+
+  <rect x="80" y="150" width="200" height="60" rx="8" class="ds" />
+  <text x="180" y="185" text-anchor="middle" class="lbl">DriveSubsystem</text>
+
+  <rect x="520" y="150" width="220" height="60" rx="8" class="cmd" />
+  <text x="630" y="185" text-anchor="middle" class="lbl">ArcadeDriveCommand</text>
+
+  <rect x="300" y="270" width="220" height="60" rx="8" class="sch" />
+  <text x="410" y="305" text-anchor="middle" class="lbl">CommandScheduler</text>
+
+  <path d="M370,80 C300,110 220,120 190,148" class="arrow" />
+  <text x="230" y="120" class="sub">creates</text>
+
+  <path d="M460,80 C540,110 600,120 620,148" class="arrow" />
+  <text x="510" y="120" class="sub">creates</text>
+
+  <path d="M520,175 L285,175" class="arrow" />
+  <text x="360" y="168" class="sub">addRequirements()</text>
+
+  <path d="M300,290 C230,270 210,240 195,212" class="arrow" />
+  <path d="M300,300 C230,320 200,300 185,212" class="arrow" />
+  <text x="220" y="335" class="sub">registers / locks</text>
+
+  <path d="M520,290 C580,270 610,240 625,212" class="arrow" />
+  <path d="M520,300 C590,320 630,300 635,212" class="arrow" />
+  <text x="600" y="335" class="sub">calls execute() each tick</text>
+</svg>
