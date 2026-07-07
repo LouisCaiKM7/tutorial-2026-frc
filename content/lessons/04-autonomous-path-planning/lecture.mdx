@@ -1,16 +1,356 @@
 import { Callout } from "@/components/content/Callout";
+import { CodeBlock } from "@/components/content/CodeBlock";
+import { Diagram } from "@/components/content/Diagram";
 
 # Autonomous Routines & Path Planning — Lecture
 
-<Callout type="info" title="Placeholder content">
-  TODO: port full lecture content from `docs/drafts/lessons/lesson-4.md`. This is the
-  Lesson 4 coding agent's scope — see `AGENTS.md`.
+This lesson turns the simulation-ready drivetrain from Lesson 3 into a robot that can drive
+itself. You'll install and configure PathPlannerLib, author paths and full autonomous routines
+in the PathPlanner desktop GUI, wire them into robot code via `AutoBuilder`, trigger commands
+mid-path with named commands and event markers, and add on-the-fly pathfinding for situations
+where the robot's starting position isn't fixed. Everything is tested and demoed in simulation.
+
+The core idea to hold onto all session: **path following is closed-loop control where the
+setpoint comes from a trajectory sampler instead of a human driver.** It's a direct,
+recognizable extension of the PID/Motion Magic work from Lesson 2 — not a new control paradigm.
+
+**Scaffold assumption:** you're starting from the provided Lesson 3 output project — an
+IO-abstracted, simulation-ready drivetrain subsystem (a `DriveIO` interface with real and sim
+implementations) with closed-loop velocity/position control already wired. You will not write
+any new hardware-facing code today; you're adding PathPlannerLib configuration and autonomous
+routines on top of the existing `getPose()`, `resetPose()`, `getRobotRelativeSpeeds()`, and
+`driveRobotRelative()`-style methods the drivetrain already exposes.
+
+**Looking ahead:** the pose supplier you wire into `AutoBuilder` today (robot pose from wheel
+odometry) is the exact same pose-estimation machinery Lesson 5 extends with vision-based
+corrections. Everything you learn here about "the robot needs to know where it is to follow a
+path" is the setup for "a camera can make that pose estimate more accurate."
+
+## Welcome & Framing: Autonomous as Closed-Loop Control
+
+Quick recap: Lesson 2 gave a mechanism PID/Motion Magic control to reach a setpoint. Lesson 3
+made the drivetrain IO-abstracted and simulation-testable. Today's payoff is combining both to
+make the robot drive itself during the 15-second autonomous period.
+
+Core framing: **path following is closed-loop control where the setpoint stream comes from a
+pre-computed trajectory instead of a human joystick input.** Every 20ms, PathPlannerLib samples
+"where should the robot be right now" from the path and hands that to a controller — your
+drivetrain's existing closed-loop velocity control from Lesson 2 is what actually gets it there.
+
+<Callout type="tip">
+  Path following quality is bounded by your Lesson 2 closed-loop tuning — bad PID gains will
+  show up as tracking error no matter how good the path is.
 </Callout>
 
-## Path following as control with a trajectory setpoint
+<Callout type="tip" title="Analogy">
+  Cruise control follows a speed a human sets by turning a dial. Path following is cruise
+  control where the "dial" is a pre-recorded sequence of speed/heading values — like a
+  turn-by-turn GPS narrator issuing continuous instructions instead of a person.
+</Callout>
 
-TODO: port the holonomic vs. differential path-following content.
+<Callout type="warning" title="Misconception: “PathPlannerLib drives the robot”">
+  It doesn't — it only computes a desired chassis speed/pose each cycle. If the underlying
+  drivetrain's closed-loop control (from Lesson 2/3) is poorly tuned, path following will track
+  badly no matter how well the path is authored. Debugging tracking error starts with the
+  drivetrain, not the path.
+</Callout>
 
-## PathPlannerLib & AutoBuilder
+<Diagram
+  src="/diagrams/lesson4-control-loop-comparison.svg"
+  alt="Side-by-side block diagrams comparing the teleop control loop (joystick to drive controller to motors to encoder/gyro feedback) with the autonomous control loop (trajectory sampler to the same drive controller to motors to encoder/gyro feedback to a pose estimator feeding back into the sampler)."
+  caption="The drive-controller box is identical in both loops — only where the setpoint comes from changes."
+/>
 
-TODO: port the GUI + AutoBuilder API walkthrough and event-marker content.
+Preview: the pose supplier PathPlannerLib needs (`getPose()`) comes from the same
+odometry/pose-estimator code Lesson 5 will extend with vision corrections — "knowing where you
+are" is reused across both lessons.
+
+## PathPlannerLib GUI Tour
+
+PathPlanner is a separate desktop application (not just a Java library) used to author paths
+and autos visually — you download and open it independent of VS Code.
+
+Opening (or creating) a PathPlanner project rooted at the robot project folder creates a
+`deploy/pathplanner/` directory containing `settings.json`, `paths/`, and `autos/`.
+
+Authoring a path live in the GUI looks like this: double-click the field preview to drop
+waypoints, drag control points to reshape the curve, set an ideal starting/ending velocity, and
+(for holonomic robots) set rotation targets along the path. Global constraints (max
+velocity/acceleration/angular velocity) apply everywhere; constraint zones apply region-specific
+speed limits — for example, slowing down near a game piece.
+
+An **Auto** is a sequence combining path references, wait commands, and named commands into one
+exportable routine. The Event Markers panel lets you place point markers (fire once at a
+location) or zoned markers (bound to a start/end position) that can trigger a named command
+during path following. The GUI also has a "Generate Navgrid" tool that builds an obstacle map
+from a field image — you'll need this later for pathfinding.
+
+<Diagram
+  src="/diagrams/lesson4-pathplanner-gui-mockup.svg"
+  alt="Annotated mockup of the PathPlanner GUI path editor labeling a waypoint (anchor point), a control point (handle), a rotation target marker, a constraint zone overlay, and the Autos panel listing chained paths and named commands."
+  caption="Annotated PathPlanner GUI path editor: waypoints, control points, rotation targets, constraint zones, and the Autos panel."
+/>
+
+<CodeBlock language="properties" filename="deploy/pathplanner/settings.json (excerpt, GUI-exported)">
+{`{
+  "robotWidth": 0.75,
+  "robotLength": 0.85,
+  "holonomicMode": true,
+  "maxModuleSpeed": 4.5,
+  "robotMass": 55.0,
+  "robotMOI": 6.0
+}`}
+</CodeBlock>
+
+This is a short illustrative excerpt showing the shape of a GUI-exported settings file — robot
+dimensions and module config — so you recognize what the GUI writes to disk. You won't
+hand-author this file; the GUI's Settings tab writes it for you.
+
+<Callout type="tip" title="Analogy">
+  Waypoints and control points work like handles on a vector-drawing tool's bezier curve —
+  dragging a control point reshapes the curve's direction/sharpness without moving the anchor
+  point itself.
+</Callout>
+
+<Callout type="warning" title="Misconception: “the GUI preview shows exactly what the robot will do”">
+  It shows an idealized reference trajectory. The real robot tracks it through the drive
+  controller with real-world error (wheel slip, latency, mistuned gains) — always verify in sim
+  (or on the field), never assume the preview is the ground truth.
+</Callout>
+
+## AutoBuilder Configuration: Holonomic vs. Differential
+
+`AutoBuilder` is the adapter between PathPlannerLib's generic trajectory follower and your
+specific drivetrain. It needs, at minimum: a pose supplier, a pose-reset consumer, a
+robot-relative `ChassisSpeeds` supplier, a robot-relative drive-output consumer, a
+path-following controller, a `RobotConfig`, an alliance-flip `BooleanSupplier`, and the
+drivetrain subsystem as a command requirement.
+
+`RobotConfig.fromGUISettings()` loads robot mass, moment of inertia, module/track geometry, and
+max module speed — all authored in the GUI's Settings tab — so this must match what's actually
+on (or simulated for) the robot.
+
+**Holonomic (swerve)** drivetrains use `PPHolonomicDriveController`, configured with separate
+translation and rotation PID constants, because a holonomic robot can control heading
+independently of translation. **Differential** drivetrains use `PPLTVController` (a linear
+time-varying controller) instead, because a differential drivetrain can't strafe — heading and
+translation are coupled through wheel speeds, so the controller design is different.
+
+<CodeBlock language="java" filename="Drivetrain.java (constructor) — holonomic (swerve)">
+{`AutoBuilder.configure(
+    this::getPose,                    // Robot pose supplier
+    this::resetPose,                  // Reset odometry (called at auto start)
+    this::getRobotRelativeSpeeds,     // Robot-relative ChassisSpeeds supplier
+    (speeds, feedforwards) -> driveRobotRelative(speeds), // Robot-relative output consumer
+    new PPHolonomicDriveController(
+        new PIDConstants(5.0, 0.0, 0.0), // Translation PID
+        new PIDConstants(5.0, 0.0, 0.0)  // Rotation PID
+    ),
+    RobotConfig.fromGUISettings(),
+    () -> DriverStation.getAlliance()
+        .map(alliance -> alliance == DriverStation.Alliance.Red)
+        .orElse(false),                // Alliance-flip BooleanSupplier
+    this                               // Drivetrain subsystem requirement
+);`}
+</CodeBlock>
+
+<CodeBlock language="java" filename="Drivetrain.java (constructor) — differential">
+{`AutoBuilder.configure(
+    this::getPose,
+    this::resetPose,
+    this::getRobotRelativeSpeeds,
+    (speeds, feedforwards) -> driveRobotRelative(speeds),
+    new PPLTVController(0.02),        // Linear time-varying controller, dt = 20ms
+    RobotConfig.fromGUISettings(),
+    () -> DriverStation.getAlliance()
+        .map(alliance -> alliance == DriverStation.Alliance.Red)
+        .orElse(false),
+    this
+);`}
+</CodeBlock>
+
+The only difference between the two is the controller argument — everything else (pose
+supplier, reset consumer, speeds supplier, drive consumer, `RobotConfig`, alliance flip, `this`)
+is identical, because it's coming straight from the Lesson 3 IO-abstracted subsystem's existing
+methods. No new hardware code is written today, only wiring.
+
+<Callout type="warning">
+  The drive-output consumer must accept robot-relative `ChassisSpeeds`, not field-relative —
+  this is the #1 `AutoBuilder` wiring bug.
+</Callout>
+
+<Callout type="tip" title="Analogy">
+  `AutoBuilder` is like a universal adapter plug. One side (the trajectory-following "socket")
+  is always the same; the other side has different plug shapes for holonomic vs. differential
+  robots. `RobotConfig` is the label on the adapter describing your robot's physical specs so
+  the socket knows how hard it can push.
+</Callout>
+
+<Callout type="warning" title="Misconception: “I need to write my own PID loop for path following”">
+  `PPHolonomicDriveController`/`PPLTVController` already *are* that loop — you only supply raw
+  state and consume the commanded output through your existing Lesson 2 closed-loop control.
+</Callout>
+
+<Callout type="warning" title="Misconception: forgetting the alliance-flip supplier">
+  Paths are always authored on a blue-alliance origin; without wiring alliance flipping, autos
+  run mirrored/on the wrong side of the field when the robot is set to the red alliance.
+</Callout>
+
+## Following a Single Path
+
+`PathPlannerPath.fromPathFile("Path Name")` loads a path JSON authored in the GUI (deployed
+under `deploy/pathplanner/paths/`) by name. `AutoBuilder.followPath(path)` returns a `Command`
+that samples the path each cycle and drives the robot along it, firing any event markers on the
+way. Wrap path loading in a try/catch, since a missing/misnamed file throws.
+
+<CodeBlock language="java" filename="RobotContainer.java">
+{`private Command loadTestPathCommand() {
+  try {
+    PathPlannerPath path = PathPlannerPath.fromPathFile("Test Path");
+    return AutoBuilder.followPath(path);
+  } catch (Exception e) {
+    DriverStation.reportError("Failed to load path: " + e.getMessage(), e.getStackTrace());
+    return Commands.none();
+  }
+}`}
+</CodeBlock>
+
+If tracking error is large, the fix is usually tuning the translation/rotation PID constants
+passed into `PPHolonomicDriveController`/`PPLTVController` — the same PID intuition from
+Lesson 2, just now chasing a moving setpoint instead of a fixed one.
+
+<Diagram
+  src="/diagrams/lesson4-field2d-tracking.svg"
+  alt="Sim GUI Field2d widget showing two overlaid traces on the field: a dashed commanded/reference path and a solid actual simulated robot pose trace."
+  caption="Field2d widget: dashed reference path vs. solid actual pose. Close overlap is good tracking; a growing gap points to tuning or wiring, not the path."
+/>
+
+<Callout type="tip">
+  If tracking is bad in sim, check `AutoBuilder` wiring and PID gains before re-authoring the
+  path.
+</Callout>
+
+<Callout type="tip" title="Analogy">
+  Following a path is like following a dance instructor's video played back in real time — you
+  (the drivetrain) chase a continuously moving target, and how tightly you keep up depends on
+  your own trained reflexes (the quality of your Lesson 2 closed-loop tuning), not on how good
+  the instructor's choreography (the path) is.
+</Callout>
+
+<Callout type="warning" title="Misconception: “if my robot doesn't follow the path correctly in sim, my path must be wrong”">
+  Usually the cause is drivetrain tuning or an `AutoBuilder` wiring bug (robot-relative vs.
+  field-relative speeds is the most common), not the authored path itself. Check the simple
+  things first before re-authoring the path.
+</Callout>
+
+## Chaining Autos, Named Commands, Event Markers & Pathfinding
+
+`NamedCommands.registerCommand("name", command)` registers a command under a string key.
+**Named commands must be registered before any PathPlanner paths or autos are constructed** —
+put registration early in `RobotContainer`, right after subsystem construction and before
+building the auto chooser.
+
+<CodeBlock language="java" filename="RobotContainer.java">
+{`public RobotContainer() {
+  // Subsystems constructed first...
+  drivetrain = new Drivetrain();
+
+  // Named commands MUST be registered before any auto/path object is built below.
+  NamedCommands.registerCommand("PrintIntake",
+      Commands.print("Intake fired at event marker"));
+
+  configureBindings();
+  autoChooser = AutoBuilder.buildAutoChooser();
+  SmartDashboard.putData("Auto Chooser", autoChooser);
+}`}
+</CodeBlock>
+
+Event markers in the GUI come in two flavors: point markers (fire once at a location) and zoned
+markers (bound to a start/end position along the path, which can also be used as `Trigger`s to
+bind commands to the zone's rising/falling edge).
+
+Building a full **Auto** in the GUI means chaining multiple path references, wait commands, and
+named-command triggers into one sequence, exported as a single JSON under
+`deploy/pathplanner/autos/`. `AutoBuilder.buildAutoChooser()` auto-populates a `SendableChooser`
+from every auto found there.
+
+<Diagram
+  src="/diagrams/lesson4-pathplanner-gui-mockup.svg"
+  alt="Auto sequence timeline: Path A, then an event marker that triggers a named command, then Path B, then a wait command, then end — mirroring the GUI's Auto editor layout."
+  caption="An Auto is a timeline: Path A → event marker (named command fires) → Path B → wait → end."
+/>
+
+On-the-fly pathfinding: `AutoBuilder.pathfindToPose(targetPose, constraints, goalEndVelocity)`
+computes a path live, at runtime, from the robot's current pose to any target pose. It requires
+a `navgrid.json` (generated in the GUI from a field image, marking obstacles) so the pathfinder
+can route around field structures. `AutoBuilder.pathfindThenFollowPath(path, constraints)`
+combines both: pathfind live to the start of a pre-planned path, then hand off to that path's
+precise, optimized following — useful when the robot's starting position varies but the rest of
+the route is fixed.
+
+<CodeBlock language="java" filename="RobotContainer.java">
+{`// Live pathfind to a fixed target pose — use when the robot's start position varies.
+Command driveToScoringPose = AutoBuilder.pathfindToPose(
+    targetPose,
+    new PathConstraints(3.0, 3.0, Units.degreesToRadians(540), Units.degreesToRadians(720)),
+    0.0 // goal end velocity, meters/sec
+);
+
+// Pathfind to the start of a pre-planned path, then follow it precisely.
+Command driveThenFollow = AutoBuilder.pathfindThenFollowPath(
+    PathPlannerPath.fromPathFile("Test Path"),
+    new PathConstraints(3.0, 3.0, Units.degreesToRadians(540), Units.degreesToRadians(720))
+);`}
+</CodeBlock>
+
+<Callout type="tip" title="Analogy">
+  Named commands are subroutines your path can "call" mid-flight (e.g., "run intake" as the
+  robot crosses a game piece); pathfinding is live GPS rerouting, while a pre-planned path is a
+  memorized route — competitive autos typically mix both, using pre-planned paths for precision
+  and pathfinding for flexibility.
+</Callout>
+
+<Callout type="warning" title="Misconception: “named commands are looked up over the network at runtime by the GUI”">
+  No — they are a plain Java `String → Command` map registered at startup. The GUI only stores
+  the string name, so a typo in the GUI's event marker name silently does nothing (no compile
+  error, no runtime exception) — always double-check spelling matches exactly.
+</Callout>
+
+<Callout type="warning" title="Misconception: “pathfinding replaces pre-planned paths”">
+  It doesn't — pathfinding is best for reactive, variable-start moves; pre-planned, optimized
+  paths are faster and more precise for repeatable, scripted parts of an auto.
+</Callout>
+
+## Reference Links
+
+- [PathPlannerLib Getting Started](https://pathplanner.dev/pplib-getting-started.html) — vendor
+  library install (vendordep JSON URL) and first `AutoBuilder.configure()` code for both
+  holonomic and differential drivetrains.
+- [Build an Auto](https://pathplanner.dev/pplib-build-an-auto.html) — full worked example of
+  `AutoBuilder.configure()` wiring, `RobotConfig.fromGUISettings()`, and building the autonomous
+  chooser; the canonical code reference for the AutoBuilder-configuration segment.
+- [Follow a Single Path](https://pathplanner.dev/pplib-follow-a-single-path.html) —
+  `PathPlannerPath.fromPathFile` + `AutoBuilder.followPath` example for following one path.
+- [Named Commands](https://pathplanner.dev/pplib-named-commands.html) —
+  `NamedCommands.registerCommand` usage and the "register before building autos" timing
+  requirement.
+- [Triggers](https://pathplanner.dev/pplib-triggers.html) — using event markers as `Trigger`s
+  bound to a path's start/end zones.
+- [Pathfinding](https://pathplanner.dev/pplib-pathfinding.html) — `pathfindToPose` /
+  `pathfindThenFollowPath` signatures and the `navgrid.json` requirement.
+- [PathPlanner GUI](https://pathplanner.dev/pathplanner-gui.html) — overview/download of the
+  desktop GUI application used throughout the lesson.
+- [Editing Paths and Autos](https://pathplanner.dev/gui-editing-paths-and-autos.html) —
+  reference for waypoints, rotation targets, constraint zones, event markers, and building Autos
+  in the GUI.
+- [GUI Settings](https://pathplanner.dev/gui-settings.html) — the Settings tab fields (mass,
+  MOI, module geometry) that back `RobotConfig.fromGUISettings()`.
+- [PathPlannerLib (landing page)](https://pathplanner.dev/pathplannerlib.html) — top-level index
+  into the library's Java/C++/Python API docs, useful for looking up any class mentioned above.
+- [Swerve Drive Odometry — WPILib Docs](https://docs.wpilib.org/en/stable/docs/software/kinematics-and-odometry/swerve-drive-odometry.html) —
+  background on the pose/odometry supplier `AutoBuilder` needs; bridges into Lesson 5.
+- [Pose Estimators — WPILib Docs](https://docs.wpilib.org/en/stable/docs/software/advanced-controls/state-space/state-space-pose-estimators.html) —
+  the pose-estimator machinery that Lesson 5 extends with vision measurements.
+- [The Field2d Widget — WPILib Docs](https://docs.wpilib.org/en/stable/docs/software/dashboards/glass/field2d-widget.html) —
+  how to visualize commanded vs. actual pose in the simulator GUI, used throughout the hands-on
+  segments to verify path tracking.

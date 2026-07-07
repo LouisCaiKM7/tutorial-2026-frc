@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 340" role="img" aria-labelledby="title desc">
+  <title id="title">Teleop vs. autonomous control loop comparison</title>
+  <desc id="desc">Two side-by-side block diagrams. Left: teleop loop, joystick input feeds a drive controller, which drives motors, which feed encoder/gyro feedback back to the controller. Right: autonomous loop, a trajectory sampler produces a setpoint for time t, feeding the same drive controller, which drives motors, which feed encoder/gyro feedback to a pose estimator, which feeds back into the trajectory sampler's error term.</desc>
+  <style>
+    .box { fill: #f8fafc; stroke: #334155; stroke-width: 2; }
+    .accent { fill: #dbeafe; stroke: #1d4ed8; stroke-width: 2.5; }
+    .lbl { font-family: sans-serif; font-size: 15px; fill: #0f172a; text-anchor: middle; }
+    .small { font-family: sans-serif; font-size: 12px; fill: #334155; text-anchor: middle; }
+    .cap { font-family: sans-serif; font-size: 14px; fill: #0f172a; text-anchor: middle; font-weight: 600; }
+    .arrow { stroke: #334155; stroke-width: 2; fill: none; marker-end: url(#arrow); }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#334155"/>
+    </marker>
+  </defs>
+
+  <text x="220" y="30" class="cap">Teleop control loop</text>
+  <rect x="30" y="55" width="130" height="55" rx="6" class="box"/>
+  <text x="95" y="87" class="lbl">Joystick input</text>
+  <path d="M160,82 H210" class="arrow"/>
+  <rect x="210" y="55" width="150" height="55" rx="6" class="accent"/>
+  <text x="285" y="82" class="lbl">Drive</text>
+  <text x="285" y="99" class="lbl">controller</text>
+  <path d="M360,82 H410" class="arrow"/>
+  <rect x="410" y="55" width="110" height="55" rx="6" class="box"/>
+  <text x="465" y="87" class="lbl">Motors</text>
+  <path d="M 465 110 V 160 H 285 V 110" class="arrow"/>
+  <rect x="210" y="160" width="150" height="55" rx="6" class="box"/>
+  <text x="285" y="187" class="lbl">Encoders</text>
+  <text x="285" y="204" class="lbl">/ gyro feedback</text>
+
+  <line x1="450" y1="10" x2="450" y2="330" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="4 4"/>
+
+  <text x="680" y="30" class="cap">Autonomous control loop</text>
+  <rect x="490" y="55" width="150" height="55" rx="6" class="box"/>
+  <text x="565" y="82" class="lbl">Trajectory sampler</text>
+  <text x="565" y="99" class="small">(setpoint at time t)</text>
+  <path d="M640,82 H670" class="arrow"/>
+  <rect x="670" y="55" width="150" height="55" rx="6" class="accent"/>
+  <text x="745" y="82" class="lbl">Drive</text>
+  <text x="745" y="99" class="lbl">controller</text>
+  <path d="M820,82 H850 V150 H745 V110" class="arrow"/>
+  <rect x="850" y="55" width="0" height="0"/>
+  <rect x="800" y="150" width="0" height="0"/>
+  <rect x="670" y="160" width="150" height="55" rx="6" class="box"/>
+  <text x="745" y="187" class="lbl">Motors</text>
+  <path d="M 745 215 V 260 H 565 V 215" class="arrow"/>
+  <rect x="490" y="215" width="150" height="55" rx="6" class="box"/>
+  <text x="565" y="242" class="lbl">Encoders</text>
+  <text x="565" y="259" class="lbl">/ gyro feedback</text>
+  <path d="M 565 270 V 300 H 400 V 300" class="arrow" marker-end="none"/>
+  <rect x="490" y="278" width="150" height="45" rx="6" class="box"/>
+  <text x="565" y="296" class="lbl">Pose estimator</text>
+  <text x="565" y="311" class="small">feeds error back to sampler</text>
+  <path d="M490,300 H 500" class="arrow"/>
+
+  <text x="450" y="335" class="small" text-anchor="middle">Same drive-controller box on both sides &#8212; only where the setpoint comes from changes.</text>
+</svg>
