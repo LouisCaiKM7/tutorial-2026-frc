@@ -1,0 +1,23 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+FAILURE: Build failed with an exception.
+
+* Where:
+Build file '/root/projects/tester2/build.gradle' line: 3
+
+* What went wrong:
+An exception occurred applying plugin request [id: 'edu.wpi.first.GradleRIO', version: '2025.3.2']
+> Failed to apply plugin class 'edu.wpi.first.gradlerio.wpi.WPIPlugin'.
+   > Could not create an instance of type edu.wpi.first.gradlerio.wpi.WPIExtension.
+      > Vendor Dependency WPILib-New-Commands has invalid year null. Expected to be 2025. Reach out to the vendor to get a new version of the dependency. Attempting to modify an existing dependency will break at runtime, and will result in loss of support from the WPILib team.
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+
+BUILD FAILED in 39s
+GRADLE_TESTER2B_END:1783441412
+elapsed_seconds:41

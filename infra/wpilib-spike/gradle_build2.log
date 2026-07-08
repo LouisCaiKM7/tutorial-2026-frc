@@ -1,0 +1,24 @@
+To honour the JVM settings for this build a new JVM will be forked. Please consider using the daemon: https://docs.gradle.org/6.0.1/userguide/gradle_daemon.html.
+Daemon will be stopped at the end of the build stopping after processing
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+A problem occurred configuring root project 'tester'.
+> Could not resolve all artifacts for configuration ':classpath'.
+   > Could not find org.ajoberstar.grgit:grgit-core:3.0.0.
+     Searched in the following locations:
+       - file:/root/.m2/repository/org/ajoberstar/grgit/grgit-core/3.0.0/grgit-core-3.0.0.pom
+       - https://plugins.gradle.org/m2/org/ajoberstar/grgit/grgit-core/3.0.0/grgit-core-3.0.0.pom
+       - file:/root/wpilib/2021/maven/org/ajoberstar/grgit/grgit-core/3.0.0/grgit-core-3.0.0.pom
+     Required by:
+         project : > edu.wpi.first.GradleRIO:edu.wpi.first.GradleRIO.gradle.plugin:2021.3.1 > edu.wpi.first:GradleRIO:2021.3.1 > edu.wpi.first:native-utils:2021.0.5
+
+* Try:
+Run with --stacktrace option to get the stack trace. Run with --info or --debug option to get more log output. Run with --scan to get full insights.
+
+* Get more help at https://help.gradle.org
+
+BUILD FAILED in 27s
+GRADLE_BUILD2_END:1783425812
+elapsed_seconds:29
