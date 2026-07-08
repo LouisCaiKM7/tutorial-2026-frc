@@ -1,0 +1,111 @@
+// Production lesson-template build.gradle for the FRC WPILib tutorial containers.
+//
+// House style follows team 6941's real robot repo
+// (github.com/frc6941/2025-competition-robot): AdvantageKit @AutoLog IO logging,
+// CTRE Phoenix 6 (TalonFX), command-based. Versions are bumped to the current
+// 2026 season and verified against the Day-0 spike's toolchain:
+//   - GradleRIO 2026.2.1, Gradle wrapper 8.9, JDK 17
+//   - CTRE Phoenix 6 26.3.0            (vendordeps/Phoenix6-frc2026-latest.json)
+//   - AdvantageKit 26.0.2              (vendordeps/AdvantageKit.json)
+//   - WPILib-New-Commands (first-party, vendordeps/WPILibNewCommands.json)
+//
+// DIFFERENCE FROM THE TEAM REPO (deliberate, for the headless classroom container):
+//   - Sim output is HALSimWS (wpi.sim.addWebsocketsServer), NOT the desktop ImGui
+//     Sim GUI (wpi.sim.addGui) — the container has no display. Port 3300, path
+//     /wpilibws, confirmed reachable end-to-end in the Day-0 spike.
+//   - gversion/BuildConstants + Lombok are dropped to keep the image's warm-cache
+//     build lean; the AdvantageKit IO pattern does not need them.
+
+plugins {
+    id "java"
+    id "edu.wpi.first.GradleRIO" version "2026.2.1"
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+def ROBOT_MAIN_CLASS = "frc.robot.Main"
+
+deploy {
+    targets {
+        roborio(getTargetTypeClass("RoboRIO")) {
+            team = project.frc.getTeamNumber()
+            debug = project.frc.getDebugOrDefault(false)
+
+            artifacts {
+                frcJava(getArtifactTypeClass("FRCJavaArtifact")) {
+                }
+                frcStaticFileDeploy(getArtifactTypeClass("FileTreeArtifact")) {
+                    files = project.fileTree("src/main/deploy")
+                    directory = "/home/lvuser/deploy"
+                    deleteOldFiles = false
+                }
+            }
+        }
+    }
+}
+
+def deployArtifact = deploy.targets.roborio.artifacts.frcJava
+
+wpi.java.debugJni = false
+def includeDesktopSupport = true
+
+dependencies {
+    // WPILib annotation processors (@Logged etc.) + the AdvantageKit @AutoLog
+    // processor that generates the *IOInputsAutoLogged classes the subsystems use.
+    annotationProcessor wpi.java.deps.wpilibAnnotations()
+    implementation wpi.java.deps.wpilib()
+    implementation wpi.java.vendor.java()
+
+    // AdvantageKit @AutoLog annotation processor — version pinned to the vendordep.
+    def akitJson = new groovy.json.JsonSlurper()
+            .parseText(new File(projectDir.getAbsolutePath() + "/vendordeps/AdvantageKit.json").text)
+    annotationProcessor "org.littletonrobotics.akit:akit-autolog:${akitJson.version}"
+
+    roborioDebug wpi.java.deps.wpilibJniDebug(wpi.platforms.roborio)
+    roborioDebug wpi.java.vendor.jniDebug(wpi.platforms.roborio)
+
+    roborioRelease wpi.java.deps.wpilibJniRelease(wpi.platforms.roborio)
+    roborioRelease wpi.java.vendor.jniRelease(wpi.platforms.roborio)
+
+    // Desktop natives (WPILib + vendor, e.g. Phoenix 6 sim) needed by simulateJava.
+    nativeDebug wpi.java.deps.wpilibJniDebug(wpi.platforms.desktop)
+    nativeDebug wpi.java.vendor.jniDebug(wpi.platforms.desktop)
+    simulationDebug wpi.sim.enableDebug()
+
+    nativeRelease wpi.java.deps.wpilibJniRelease(wpi.platforms.desktop)
+    nativeRelease wpi.java.vendor.jniRelease(wpi.platforms.desktop)
+    simulationRelease wpi.sim.enableRelease()
+
+    testImplementation "org.junit.jupiter:junit-jupiter:5.10.1"
+    testRuntimeOnly "org.junit.platform:junit-platform-launcher"
+}
+
+test {
+    useJUnitPlatform()
+    systemProperty "junit.jupiter.extensions.autodetection.enabled", "true"
+}
+
+// Headless simulation over WebSocket (HALSimWS) instead of the desktop Sim GUI.
+// Port 3300, path /wpilibws — confirmed reachable from outside the container in
+// the Day-0 spike. Do NOT add wpi.sim.addGui() here (needs a display).
+wpi.sim.addWebsocketsServer().defaultEnabled = true
+wpi.sim.addDriverstation().defaultEnabled = true
+
+jar {
+    from { configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) } }
+    from sourceSets.main.allSource
+    manifest edu.wpi.first.gradlerio.GradleRIOPlugin.javaManifest(ROBOT_MAIN_CLASS)
+    duplicatesStrategy = DuplicatesStrategy.INCLUDE
+}
+
+deployArtifact.jarTask = jar
+wpi.java.configureExecutableTasks(jar)
+wpi.java.configureTestTasks(test)
+
+// AdvantageKit requires inline string concatenation.
+tasks.withType(JavaCompile) {
+    options.compilerArgs.add "-XDstringConcat=inline"
+}

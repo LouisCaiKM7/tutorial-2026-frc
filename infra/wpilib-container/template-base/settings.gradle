@@ -1,0 +1,39 @@
+import org.gradle.internal.os.OperatingSystem
+
+pluginManagement {
+    repositories {
+        mavenLocal()
+        gradlePluginPortal()
+        // GradleRIO and the WPILib artifacts are served from frcmaven. The
+        // GradleRIO *plugin* itself resolves from the Gradle Plugin Portal; the
+        // WPILib maven repos GradleRIO injects for dependency resolution come
+        // from frcmaven at apply time. Listing frcmaven here as well is belt-
+        // and-suspenders so `id "edu.wpi.first.GradleRIO"` resolves even if the
+        // Plugin Portal is unreachable but frcmaven is warm/mirrored locally.
+        maven { url = uri("https://frcmaven.wpi.edu/artifactory/release/") }
+
+        // A local WPILib install's offline maven cache, if one happens to exist
+        // on the host (harmless no-op inside our container, which has none).
+        String frcYear = "2026"
+        File frcHome
+        if (OperatingSystem.current().isWindows()) {
+            String publicFolder = System.getenv("PUBLIC")
+            if (publicFolder == null) {
+                publicFolder = "C:\\Users\\Public"
+            }
+            frcHome = new File(publicFolder, "wpilib${frcYear}")
+        } else {
+            String userFolder = System.getProperty("user.home")
+            frcHome = new File(userFolder, "wpilib${frcYear}")
+        }
+        File frcHomeMaven = new File(frcHome, "maven")
+        if (frcHomeMaven.exists()) {
+            maven {
+                name "frcHome"
+                url frcHomeMaven.toURI()
+            }
+        }
+    }
+}
+
+rootProject.name = "frc-lesson"

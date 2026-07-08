@@ -1,0 +1,13 @@
+{
+  "java.configuration.updateBuildConfiguration": "automatic",
+  "java.server.launchMode": "Standard",
+  "java.import.gradle.wrapper.enabled": true,
+  "files.exclude": {
+    "**/.git": true,
+    "**/.gradle": true,
+    "**/build": true,
+    "**/bin": true
+  },
+  "wpilib.autoSaveOnDeploy": true,
+  "// note": "Deploy-to-RoboRIO is irrelevant in the simulator-only classroom; students use WPILib: Simulate Robot Code."
+}
