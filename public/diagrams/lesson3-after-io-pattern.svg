@@ -1,6 +1,6 @@
 <svg viewBox="0 0 820 420" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" font-family="ui-sans-serif, system-ui, sans-serif">
   <title id="title">After: the IO interface pattern</title>
-  <desc id="desc">A Subsystem box connects to an XyzIO interface box, which forks into XyzIOReal, XyzIOSim, and a greyed-out optional XyzIOReplay box, each feeding into a shared XyzIOInputs box that feeds back into the Subsystem.</desc>
+  <desc id="desc">A Subsystem box connects to an XyzIO interface box, which forks into XyzIOReal (wrapping a TalonFX), XyzIOSim, and a greyed-out optional XyzIOReplay box, each feeding into a shared XyzIOInputs box that feeds back into the Subsystem.</desc>
 
   <!-- Subsystem -->
   <rect x="20" y="170" width="150" height="80" rx="8" fill="#1e293b" stroke="#334155" stroke-width="2" />
@@ -22,7 +22,7 @@
   <!-- XyzIOReal -->
   <rect x="440" y="20" width="160" height="70" rx="8" fill="#0f766e" stroke="#115e59" stroke-width="2" />
   <text x="520" y="50" fill="#ecfdf5" font-size="15" font-weight="600" text-anchor="middle">XyzIOReal</text>
-  <text x="520" y="68" fill="#a7f3d0" font-size="10" text-anchor="middle">wraps TalonFX / SparkMax</text>
+  <text x="520" y="68" fill="#a7f3d0" font-size="10" text-anchor="middle">wraps TalonFX</text>
 
   <!-- XyzIOSim -->
   <rect x="440" y="175" width="160" height="70" rx="8" fill="#7c3aed" stroke="#5b21b6" stroke-width="2" />
