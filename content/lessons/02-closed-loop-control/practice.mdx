@@ -7,20 +7,20 @@ assistant if you get stuck — it only knows what's been taught up to each secti
 `ARCHITECTURE.md` §5).
 
 <Callout type="exercise" title="Exercise: tune your own velocity loop">
-  **Starter scaffold:** the Lesson 1-descended project, with the stub subsystem's motor
-  controller already constructed (REV or CTRE, per your team's actual hardware vendor) but
-  only exposing the open-loop `setOutput(percent)` method from Lesson 1. A simulated model
-  of the motor (`DCMotorSim` or the vendor's sim helper) is already wired into simulation so
-  you'll see a real velocity number change, not a static one.
+  **Starter scaffold:** the Lesson 1-descended project, with the stub subsystem's `TalonFX`
+  already constructed but only exposing the open-loop `setOutput(percent)` method from
+  Lesson 1. A simulated model of the motor (`DCMotorSim` or CTRE's TalonFX sim helper) is
+  already wired into simulation so you'll see a real velocity number change, not a static
+  one.
 
   **Task:**
-  1. Add a `setVelocity(double rps)` method to the subsystem using your vendor's velocity
-     closed-loop API (`VelocityVoltage` for CTRE, `ClosedLoopController.setReference(...,
-     ControlType.kVelocity)` for REV).
+  1. Add a `setVelocity(double rps)` method to the subsystem using a `VelocityVoltage`
+     control request.
   2. Expose live-tunable `kP`/`kI`/`kD` via `SmartDashboard.putNumber`/`getNumber` (or
-     `Preferences`) so gains can be changed without recompiling/redeploying.
+     `Preferences`) so gains can be changed without recompiling/redeploying, and re-apply
+     them to the TalonFX's `Slot0Configs` via the `TalonFXConfigurator` whenever they change.
   3. Bind a controller button (using Lesson 1's input-binding pattern) to a command that
-     calls `setVelocity()` with a fixed target (e.g. an RPM-equivalent of 3000).
+     calls `setVelocity()` with a fixed target (e.g. 40 rotations per second).
   4. Tune `kP` (then optionally `kD`) live against the Sim GUI's graph of measured velocity,
      until the mechanism reaches the target within roughly 0.5s and holds it without visible
      oscillation.
@@ -44,12 +44,12 @@ assistant if you get stuck — it only knows what's been taught up to each secti
   you just wrote.
 
   **Task:**
-  1. Add a `setPosition(double targetRotations)` method using Motion Magic — CTRE's
-     `MotionMagicVoltage` request — or MAXMotion (REV), depending on your vendor.
-  2. Configure cruise velocity, acceleration, and (optionally) jerk as tunable dashboard
-     numbers.
-  3. Add a gravity feedforward term (`ArmFeedforward`, or the vendor-native `kG`) if you're
-     modeling an arm; skip this if you're modeling a linear mechanism (elevator/slide).
+  1. Add a `setPosition(double targetRotations)` method using CTRE Motion Magic — a
+     `MotionMagicVoltage` control request.
+  2. Configure cruise velocity, acceleration, and (optionally) jerk (`MotionMagicConfigs`)
+     as tunable dashboard numbers.
+  3. Add a gravity feedforward term (`Slot0Configs.kG`) if you're modeling an arm; skip this
+     if you're modeling a linear mechanism (elevator/slide).
   4. Bind two controller buttons to two different target positions (e.g. "stow" and
      "score") and verify smooth, non-oscillating transitions between them in simulation.
 
@@ -62,10 +62,10 @@ assistant if you get stuck — it only knows what's been taught up to each secti
 ## Common Pitfalls
 
 <Callout type="warning" title="My velocity loop does nothing when I command a setpoint">
-  Almost always a units mismatch — commanding in RPM when the API expects
-  rotations-per-second, or vice versa — or forgetting to actually call the closed-loop
-  `setReference`/control-request method instead of the old open-loop `set()` method left
-  over from Lesson 1's code.
+  Almost always a units mismatch — commanding in RPM when `VelocityVoltage` expects
+  rotations-per-second, or vice versa — or forgetting to actually call `setControl()` with
+  the closed-loop control request instead of the old open-loop `set()` method left over
+  from Lesson 1's code.
 </Callout>
 
 <Callout type="warning" title="My mechanism oscillates violently and won't settle">
@@ -86,13 +86,6 @@ assistant if you get stuck — it only knows what's been taught up to each secti
   real) mechanism's actual capability — the profile is asking for motion the PID/feedforward
   loop underneath can't actually track. Lower cruise velocity/acceleration first, before
   touching PID gains.
-</Callout>
-
-<Callout type="warning" title="REV and CTRE method names don't match what my partner's code has">
-  Expected — the two vendor APIs are conceptually identical (a PID slot config object plus
-  a "set closed-loop reference" call) but named differently (`ClosedLoopController.setReference`
-  vs. `VelocityVoltage`/`MotionMagicVoltage` control requests). Use the side-by-side
-  comparison table from the lecture's checkpoint section to translate between them.
 </Callout>
 
 <Callout type="warning" title="My dashboard-tunable gains don't seem to update the running robot">

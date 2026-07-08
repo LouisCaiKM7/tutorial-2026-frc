@@ -4,28 +4,24 @@ import { Diagram } from "@/components/content/Diagram";
 
 # Closed-Loop Control — Lecture
 
-Lesson 1 got a subsystem moving with raw percent-output ("open-loop") control — push a
-joystick, the motor spins proportionally, and nothing more. Today we make a mechanism hit
-and hold a *specific* velocity or position on its own, using PID control and CTRE's Motion
-Magic trapezoidal profiling, via both REV (SPARK MAX/Flex) and CTRE (TalonFX/Phoenix 6)
-motor controller APIs. This is the single most load-bearing skill in competitive FRC
-programming: nearly every mechanism on a real robot — drivetrain, arm, elevator, shooter,
-turret — is ultimately "make this thing go to/hold X," and closed-loop control is how. It
-also sets up Lesson 4 directly: autonomous path following is closed-loop control where the
-setpoint comes from a trajectory sampler instead of a human driver or programmer — the
-PID/Motion Magic intuition built here is reused, not replaced, later in the course.
+Lesson 1 got a subsystem moving with raw voltage/percent-output ("open-loop") control on a
+CTRE TalonFX — push a joystick, the motor spins proportionally, and nothing more. Today we
+make that same mechanism hit and hold a *specific* velocity or position on its own, using
+PID control and CTRE's Motion Magic trapezoidal profiling, entirely through the TalonFX's
+Phoenix 6 API. This is the single most load-bearing skill in competitive FRC programming:
+nearly every mechanism on a real robot — drivetrain, arm, elevator, shooter, turret — is
+ultimately "make this thing go to/hold X," and closed-loop control is how. It also sets up
+Lesson 4 directly: autonomous path following is closed-loop control where the setpoint
+comes from a trajectory sampler instead of a human driver or programmer — the PID/Motion
+Magic intuition built here is reused, not replaced, later in the course.
 
 ## Welcome back + why open-loop isn't enough
 
-Before anything else: today's scaffold swaps Lesson 1's `PWMSparkMax` motor controller for
-a CAN-based `TalonFX`/`SparkMax`. This is a deliberate, called-out change, not a correction
-of Lesson 1. Lesson 1 used PWM specifically because it needs zero CAN bus/vendor
-configuration to get something moving in sim on day one. Closed-loop PID and Motion
-Magic/MAXMotion both run *onboard* a CAN-based smart motor controller, not over PWM — so
-this lesson's scaffold swaps the subsystem's motor controller field from `PWMSparkMax` to a
-CAN-based `TalonFX`/`SparkMax` object, with everything else about the subsystem/command
-shape unchanged. PWM was the right choice for Lesson 1's goal; CAN is the right choice for
-this lesson's goal.
+Today's scaffold is the same `TalonFX`-based subsystem from Lesson 1 — same motor object,
+same CAN configuration, same subsystem/command shape. Nothing about the hardware setup
+changes. What changes is *how we command it*: Lesson 1 only ever called `setControl()` with
+a raw voltage/percent output; today we start using the TalonFX's onboard closed-loop
+control requests instead.
 
 Recap: in Lesson 1 we wrote `setOutput(percent)` — the motor spins at whatever speed the
 battery, friction, and load happen to produce for that percent output. That's
@@ -48,10 +44,10 @@ error, every loop iteration (every ~20ms on a `TimedRobot`).
 </Callout>
 
 <Callout type="warning" title="Misconception: closed-loop control always runs on the roboRIO">
-  Modern motor controllers (TalonFX, SPARK MAX/Flex) run the PID loop *on the motor
-  controller itself* at a much higher rate than the roboRIO's main loop — the roboRIO just
-  sends a setpoint. Keep this in mind as the API discussion below unfolds: `setVelocity()`
-  and `setPosition()` are handing off a target, not looping a `while` block on your code.
+  The TalonFX runs the PID loop *on the motor controller itself*, at a much higher rate than
+  the roboRIO's main loop — the roboRIO just sends a setpoint over CAN. Keep this in mind as
+  the API discussion below unfolds: `setVelocity()` and `setPosition()` are handing off a
+  target, not looping a `while` block on your code.
 </Callout>
 
 <Diagram
@@ -121,13 +117,12 @@ ships `SimpleMotorFeedforward` and `ArmFeedforward` helper classes.
 
 ## Demo: tuning a velocity loop in simulation
 
-This demo lives-codes closed-loop velocity control onto the provided drivetrain/shooter-style
-subsystem from Lesson 1, entirely in the WPILib sim GUI — no hardware needed. Both vendor
-APIs are shown side by side on two simulated motors, so you can see they're conceptually
-identical: configure a PID slot once, then command a setpoint every loop.
+This demo live-codes closed-loop velocity control onto the provided drivetrain/shooter-style
+subsystem from Lesson 1, entirely in the WPILib sim GUI — no hardware needed: configure a
+PID slot once, then command a setpoint every loop.
 
-**CTRE (TalonFX / Phoenix 6):** configure `Slot0Configs` (kP/kI/kD/kV/kS) via the
-`TalonFXConfigurator`, then command with a `VelocityVoltage` control request.
+Configure `Slot0Configs` (kP/kI/kD/kV/kS) via the `TalonFXConfigurator`, then command with a
+`VelocityVoltage` control request.
 
 <CodeBlock language="java" filename="DriveSubsystem-velocity-ctre.java">
 {`public class DriveSubsystem extends SubsystemBase {
@@ -153,31 +148,6 @@ identical: configure a PID slot once, then command a setpoint every loop.
   /** Lesson 1's open-loop method, kept around for comparison/testing. */
   public void setOutput(double percent) {
     leftMotor.set(percent);
-  }
-}`}
-</CodeBlock>
-
-**REV (SPARK MAX/Flex):** configure a closed-loop PID slot via `SparkMaxConfig`, then
-command with `ClosedLoopController.setReference(target, ControlType.kVelocity)`.
-
-<CodeBlock language="java" filename="DriveSubsystem-velocity-rev.java">
-{`public class DriveSubsystem extends SubsystemBase {
-  private final SparkMax leftMotor = new SparkMax(Constants.Drive.LEFT_MOTOR_ID, MotorType.kBrushless);
-  private final SparkClosedLoopController closedLoopController = leftMotor.getClosedLoopController();
-
-  public DriveSubsystem() {
-    SparkMaxConfig config = new SparkMaxConfig();
-    config.closedLoop
-        .p(0.0004)
-        .i(0.0)
-        .d(0.0)
-        .velocityFF(1.0 / 5767); // approx. 1/kV for a NEO at free-speed RPM
-    leftMotor.configure(config, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters);
-  }
-
-  /** Command a closed-loop velocity, in RPM. */
-  public void setVelocity(double rpm) {
-    closedLoopController.setReference(rpm, ControlType.kVelocity);
   }
 }`}
 </CodeBlock>
@@ -253,9 +223,10 @@ Three tunable Motion Magic parameters:
   tracking a profile instead of a fixed number.
 </Callout>
 
-If your team isn't on CTRE hardware, WPILib's own `TrapezoidProfile`/`ProfiledPIDController`
-is the vendor-neutral equivalent of the same idea. REV's MAXMotion (SPARK MAX/Flex) is the
-direct analog on REV hardware.
+WPILib's own `TrapezoidProfile`/`ProfiledPIDController` implements this same trapezoidal
+idea in a vendor-neutral way, computed on the roboRIO. Motion Magic does the same profiling
+job, but computed *onboard* the TalonFX itself — one less thing competing for roboRIO loop
+time, and one reason it's the default choice on CTRE hardware.
 
 ## Demo: Motion Magic on a simulated arm
 
@@ -290,54 +261,23 @@ previous segment.
 }`}
 </CodeBlock>
 
-Then the REV MAXMotion equivalent, briefly, on the same simulated arm concept, so you can
-see the two vendor APIs solve the identical problem with parallel configuration
-objects/method names:
-
-<CodeBlock language="java" filename="ArmSubsystem-maxmotion-rev.java">
-{`public class ArmSubsystem extends SubsystemBase {
-  private final SparkMax armMotor = new SparkMax(Constants.Arm.MOTOR_ID, MotorType.kBrushless);
-  private final SparkClosedLoopController closedLoopController = armMotor.getClosedLoopController();
-
-  public ArmSubsystem() {
-    SparkMaxConfig config = new SparkMaxConfig();
-    config.closedLoop
-        .p(0.4)
-        .i(0.0)
-        .d(0.01)
-        .maxMotion
-            .maxVelocity(4200)       // RPM at the motor
-            .maxAcceleration(6000)   // RPM per second
-            .allowedClosedLoopError(0.5);
-    armMotor.configure(config, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters);
-  }
-
-  /** Drive the arm to a target position (rotations) via a MAXMotion profile. */
-  public void setPosition(double targetRotations) {
-    closedLoopController.setReference(targetRotations, ControlType.kMAXMotionPositionControl);
-  }
-}`}
-</CodeBlock>
-
 Finally, the demo deliberately mis-tunes a profile — cruise velocity set unrealistically
 high for the simulated mechanism — producing an overshoot despite Motion Magic. The
 takeaway: profiling reduces but doesn't eliminate the need for reasonable gains and
 reasonable physical limits.
 
-## Checkpoint: compare REV vs CTRE side-by-side
+## Checkpoint: review the CTRE closed-loop API surface
 
-Not a break — a structured comparison. With the REV and CTRE closed-loop configuration code
-for the same mechanism side by side, identify the corresponding calls/config fields in each.
-This matters because many teams mix vendors across mechanisms, and the conceptual model
-(PID slot config object + a "set closed-loop reference" call) is identical even though the
-method names differ:
+Not a break — a structured recap. Before wrap-up, go back through your own subsystem code
+from today and match each concept from the lecture/demos back to the specific Phoenix 6
+call it corresponds to:
 
-| Concept | CTRE (Phoenix 6) | REV (REVLib) |
-|---|---|---|
-| PID gains | `Slot0Configs.kP/kI/kD` via `TalonFXConfigurator` | `SparkMaxConfig.closedLoop.p/i/d(...)` |
-| Velocity setpoint | `VelocityVoltage` control request | `closedLoopController.setReference(rpm, ControlType.kVelocity)` |
-| Motion-profiled position | `MotionMagicVoltage` + `MotionMagicConfigs` | `ControlType.kMAXMotionPositionControl` + `closedLoop.maxMotion` |
-| Gravity feedforward | `Slot0Configs.kG` | `ArmFeedforward` computed manually, added to reference |
+| Concept | CTRE (Phoenix 6) API |
+|---|---|
+| PID gains | `Slot0Configs.kP/kI/kD` via `TalonFXConfigurator` |
+| Velocity setpoint | `VelocityVoltage` control request |
+| Motion-profiled position | `MotionMagicVoltage` + `MotionMagicConfigs` |
+| Gravity feedforward | `Slot0Configs.kG` |
 
 A quick show-of-hands is worth doing live: who got oscillation on their first velocity
 attempt, who saw an overshoot before adding Motion Magic. These failure modes are expected
@@ -363,11 +303,8 @@ what actually executes an autonomous path.
 ## Reference Links
 
 - [WPILib — PID Control in WPILib](https://docs.wpilib.org/en/stable/docs/software/advanced-controls/controllers/pidcontroller.html) — vendor-neutral PID intuition and the `PIDController` class; the foundation for the PID intuition section above.
-- [WPILib — Combining Motion Profiling and PID Control with ProfiledPIDController](https://docs.wpilib.org/en/stable/docs/software/advanced-controls/controllers/profiled-pidcontroller.html) — the vendor-neutral equivalent of Motion Magic/MAXMotion for teams not on CTRE/REV smart controllers.
+- [WPILib — Combining Motion Profiling and PID Control with ProfiledPIDController](https://docs.wpilib.org/en/stable/docs/software/advanced-controls/controllers/profiled-pidcontroller.html) — the vendor-neutral, roboRIO-computed equivalent of Motion Magic, referenced in the Motion Magic segment above.
 - [WPILib — Trapezoidal Motion Profiles in WPILib](https://docs.wpilib.org/en/stable/docs/software/advanced-controls/controllers/trapezoidal-profiles.html) — the underlying trapezoid math, for anyone who wants the derivation; optional deeper reading.
 - [WPILib — Motion Profiling in Command-Based](https://docs.wpilib.org/en/stable/docs/software/commandbased/profile-subsystems-commands.html) and [Combining Motion Profiling and PID in Command-Based](https://docs.wpilib.org/en/stable/docs/software/commandbased/profilepid-subsystems-commands.html) — how to wire profiled control into subsystem/command classes, directly relevant to the Motion Magic hands-on exercise.
 - [CTRE Phoenix 6 — Closed-Loop Requests (TalonFX)](https://v6.docs.ctr-electronics.com/en/2024-alpha/docs/api-reference/device-specific/talonfx/closed-loop-requests.html) — `PositionVoltage`/`VelocityVoltage` control requests and `Slot0Configs`, used above and in the hands-on velocity exercise.
 - [CTRE Phoenix 6 — Motion Magic](https://v6.docs.ctr-electronics.com/en/2025/docs/api-reference/device-specific/talonfx/motion-magic.html) — cruise velocity/acceleration/jerk configuration and `MotionMagicVoltage`, the core reference for the Motion Magic segments.
-- [REV — Closed Loop Control (REVLib/SPARK)](https://docs.revrobotics.com/revlib/spark/closed-loop) — `ClosedLoopController` and PID slot configuration for SPARK MAX/Flex.
-- [REV — Getting Started with PID Tuning](https://docs.revrobotics.com/revlib/spark/closed-loop/getting-started-with-pid-tuning) — REV's own tuning walkthrough, a good companion to the tuning heuristic above.
-- [REV — MAXMotion Position Control](https://docs.revrobotics.com/revlib/spark/closed-loop/maxmotion-position-control) — REV's Motion Magic equivalent, used in the REV comparison demo.

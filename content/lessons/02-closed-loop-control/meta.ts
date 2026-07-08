@@ -14,16 +14,16 @@ export const meta: LessonMeta = {
   number: 2,
   title: "Closed-Loop Control",
   summary:
-    "Takes the bare drivetrain/arm subsystem from Lesson 1 — now on a CAN-based TalonFX or " +
-    "SPARK MAX/Flex instead of PWM — and makes it move precisely: PID velocity and position " +
-    "control, then CTRE Motion Magic / REV MAXMotion trapezoidal profiling, using both REV " +
-    "and CTRE motor controller APIs on a simulated mechanism.",
+    "Takes the bare drivetrain/arm subsystem from Lesson 1 — already a CAN-based CTRE " +
+    "TalonFX — and makes it move precisely: PID velocity and position control, then CTRE " +
+    "Motion Magic trapezoidal profiling, using the TalonFX's Phoenix 6 API on a simulated " +
+    "mechanism.",
   objectives: [
     "Explain what a PID controller computes each loop iteration (P/I/D terms from a setpoint and measured value) and describe, in plain language, what increasing each gain does to the response.",
     "Tune a velocity control loop and a position control loop on a simulated mechanism by hand, recognizing oscillation (P/D too high or low), steady-state error (needs I or better feedforward), and overshoot.",
     "Configure and command CTRE Motion Magic (trapezoidal profile: cruise velocity, acceleration, jerk) on a TalonFX, and explain why it's preferable to raw position PID for most mechanisms.",
-    "Use both the REV (SPARK MAX/Flex ClosedLoopController) and CTRE (TalonFX Slot0Configs + PositionVoltage/VelocityVoltage/MotionMagicVoltage) APIs to configure gains and command a closed-loop setpoint.",
-    "Add feedforward (SimpleMotorFeedforward/ArmFeedforward or vendor-native feedforward terms) to reduce reliance on integral gain.",
+    "Use the CTRE TalonFX Phoenix 6 API (Slot0Configs + VelocityVoltage/MotionMagicVoltage control requests) to configure gains and command a closed-loop setpoint.",
+    "Add feedforward (SimpleMotorFeedforward/ArmFeedforward or the TalonFX's native kG/kS/kV terms) to reduce reliance on integral gain.",
   ],
   prerequisites: [
     'Lesson 1 - "Subsystems and Commands" (the subsystem/command pattern and periodic loop).',
@@ -40,7 +40,7 @@ export const meta: LessonMeta = {
     { id: "2.7", label: "Motion Magic: motion profiling without the math", minutes: 20, type: "lecture" },
     { id: "2.8", label: "Live demo: Motion Magic on a simulated arm", minutes: 15, type: "demo" },
     { id: "2.9", label: "Hands-on: implement Motion Magic position control", minutes: 30, type: "hands-on" },
-    { id: "2.10", label: "Checkpoint: compare REV vs CTRE side-by-side", minutes: 10, type: "break" },
+    { id: "2.10", label: "Checkpoint: review the CTRE closed-loop API surface", minutes: 10, type: "break" },
     { id: "2.11", label: "Wrap-up + preview of Lesson 3", minutes: 5, type: "lecture" },
   ],
   exercises: [
@@ -48,19 +48,19 @@ export const meta: LessonMeta = {
       id: "ex-2-velocity-loop",
       title: "Tune your own velocity loop",
       summary:
-        "Add setVelocity(rps) using the vendor closed-loop velocity API, expose live-tunable " +
-        "kP/kI/kD via SmartDashboard/Preferences, bind it to a controller button, and tune " +
-        "kP (then kD) until the mechanism reaches and holds target velocity within ~0.5s " +
-        "without visible oscillation.",
+        "Add setVelocity(rps) using the TalonFX's VelocityVoltage control request, expose " +
+        "live-tunable kP/kI/kD via SmartDashboard/Preferences, bind it to a controller " +
+        "button, and tune kP (then kD) until the mechanism reaches and holds target " +
+        "velocity within ~0.5s without visible oscillation.",
     },
     {
       id: "ex-2-motion-magic-position",
       title: "Implement Motion Magic position control",
       summary:
-        "Add setPosition(targetRotations) using CTRE Motion Magic or REV MAXMotion, configure " +
-        "cruise velocity/acceleration/jerk as tunable numbers, add a gravity feedforward term " +
-        "for arm mechanisms, and bind two buttons to two target positions with smooth, " +
-        "non-oscillating transitions.",
+        "Add setPosition(targetRotations) using CTRE Motion Magic (MotionMagicVoltage), " +
+        "configure cruise velocity/acceleration/jerk as tunable numbers, add a gravity " +
+        "feedforward term for arm mechanisms, and bind two buttons to two target positions " +
+        "with smooth, non-oscillating transitions.",
     },
   ],
   sections: [
@@ -74,7 +74,6 @@ export const meta: LessonMeta = {
           "open-loop control",
           "closed-loop control",
           "feedback loop",
-          "CAN-based smart motor controllers (TalonFX/SPARK MAX) vs. PWM",
         ],
         taughtSnippetSummaries: [
           "Lesson 1's setOutput(percent) recap as the open-loop baseline being extended today.",
@@ -94,7 +93,6 @@ export const meta: LessonMeta = {
           "open-loop control",
           "closed-loop control",
           "feedback loop",
-          "CAN-based smart motor controllers (TalonFX/SPARK MAX) vs. PWM",
           "proportional (P) term",
           "integral (I) term",
           "derivative (D) term",
@@ -106,7 +104,6 @@ export const meta: LessonMeta = {
         taughtSnippetSummaries: [],
         docsLinks: [
           "https://docs.wpilib.org/en/stable/docs/software/advanced-controls/controllers/pidcontroller.html",
-          "https://docs.revrobotics.com/revlib/spark/closed-loop/getting-started-with-pid-tuning",
         ],
       },
     },
@@ -120,7 +117,6 @@ export const meta: LessonMeta = {
           "open-loop control",
           "closed-loop control",
           "feedback loop",
-          "CAN-based smart motor controllers (TalonFX/SPARK MAX) vs. PWM",
           "proportional (P) term",
           "integral (I) term",
           "derivative (D) term",
@@ -128,17 +124,14 @@ export const meta: LessonMeta = {
           "PID tuning heuristic",
           "velocity control vs. position control",
           "feedforward (introductory)",
-          "REV ClosedLoopController / SparkMaxConfig velocity control",
           "CTRE Slot0Configs / VelocityVoltage control request",
           "control request units (RPM vs. rotations-per-second vs. native ticks/100ms)",
         ],
         taughtSnippetSummaries: [
           "DriveSubsystem-velocity-ctre.java: TalonFX Slot0Configs setup + setVelocity(rps) via VelocityVoltage.",
-          "DriveSubsystem-velocity-rev.java: SPARK MAX closedLoop config + setVelocity(rpm) via ClosedLoopController.setReference(kVelocity).",
         ],
         docsLinks: [
           "https://v6.docs.ctr-electronics.com/en/2024-alpha/docs/api-reference/device-specific/talonfx/closed-loop-requests.html",
-          "https://docs.revrobotics.com/revlib/spark/closed-loop",
         ],
       },
     },
@@ -152,7 +145,6 @@ export const meta: LessonMeta = {
           "open-loop control",
           "closed-loop control",
           "feedback loop",
-          "CAN-based smart motor controllers (TalonFX/SPARK MAX) vs. PWM",
           "proportional (P) term",
           "integral (I) term",
           "derivative (D) term",
@@ -160,7 +152,6 @@ export const meta: LessonMeta = {
           "PID tuning heuristic",
           "velocity control vs. position control",
           "feedforward (introductory)",
-          "REV ClosedLoopController / SparkMaxConfig velocity control",
           "CTRE Slot0Configs / VelocityVoltage control request",
           "control request units",
           "position control overshoot",
@@ -183,7 +174,6 @@ export const meta: LessonMeta = {
           "open-loop control",
           "closed-loop control",
           "feedback loop",
-          "CAN-based smart motor controllers (TalonFX/SPARK MAX) vs. PWM",
           "proportional (P) term",
           "integral (I) term",
           "derivative (D) term",
@@ -191,7 +181,6 @@ export const meta: LessonMeta = {
           "PID tuning heuristic",
           "velocity control vs. position control",
           "feedforward (introductory)",
-          "REV ClosedLoopController / SparkMaxConfig velocity control",
           "CTRE Slot0Configs / VelocityVoltage control request",
           "control request units",
           "position control overshoot",
@@ -199,7 +188,6 @@ export const meta: LessonMeta = {
           "ArmFeedforward",
           "trapezoidal motion profile",
           "Motion Magic (CTRE)",
-          "MAXMotion (REV)",
           "cruise velocity / acceleration / jerk",
           "ProfiledPIDController / TrapezoidProfile (vendor-neutral equivalent)",
         ],
@@ -221,7 +209,6 @@ export const meta: LessonMeta = {
           "open-loop control",
           "closed-loop control",
           "feedback loop",
-          "CAN-based smart motor controllers (TalonFX/SPARK MAX) vs. PWM",
           "proportional (P) term",
           "integral (I) term",
           "derivative (D) term",
@@ -229,7 +216,6 @@ export const meta: LessonMeta = {
           "PID tuning heuristic",
           "velocity control vs. position control",
           "feedforward (introductory)",
-          "REV ClosedLoopController / SparkMaxConfig velocity control",
           "CTRE Slot0Configs / VelocityVoltage control request",
           "control request units",
           "position control overshoot",
@@ -237,26 +223,22 @@ export const meta: LessonMeta = {
           "ArmFeedforward",
           "trapezoidal motion profile",
           "Motion Magic (CTRE)",
-          "MAXMotion (REV)",
           "cruise velocity / acceleration / jerk",
           "ProfiledPIDController / TrapezoidProfile",
           "MotionMagicConfigs",
           "MotionMagicVoltage control request",
-          "REV MAXMotion configuration (closedLoop.maxMotion)",
         ],
         taughtSnippetSummaries: [
           "ArmSubsystem-motionmagic-ctre.java: MotionMagicConfigs (cruise/accel/jerk) + kG + setPosition(rotations) via MotionMagicVoltage.",
-          "ArmSubsystem-maxmotion-rev.java: SparkMaxConfig closedLoop.maxMotion + setPosition(rotations) via ControlType.kMAXMotionPositionControl.",
         ],
         docsLinks: [
           "https://v6.docs.ctr-electronics.com/en/2025/docs/api-reference/device-specific/talonfx/motion-magic.html",
-          "https://docs.revrobotics.com/revlib/spark/closed-loop/maxmotion-position-control",
         ],
       },
     },
     {
-      id: "lecture-rev-ctre-comparison",
-      title: "Checkpoint: compare REV vs CTRE side-by-side",
+      id: "lecture-ctre-api-checkpoint",
+      title: "Checkpoint: review the CTRE closed-loop API surface",
       mode: "lecture",
       aiContext: {
         sectionType: "reading",
@@ -264,7 +246,6 @@ export const meta: LessonMeta = {
           "open-loop control",
           "closed-loop control",
           "feedback loop",
-          "CAN-based smart motor controllers (TalonFX/SPARK MAX) vs. PWM",
           "proportional (P) term",
           "integral (I) term",
           "derivative (D) term",
@@ -272,7 +253,6 @@ export const meta: LessonMeta = {
           "PID tuning heuristic",
           "velocity control vs. position control",
           "feedforward (introductory)",
-          "REV ClosedLoopController / SparkMaxConfig velocity control",
           "CTRE Slot0Configs / VelocityVoltage control request",
           "control request units",
           "position control overshoot",
@@ -280,18 +260,14 @@ export const meta: LessonMeta = {
           "ArmFeedforward",
           "trapezoidal motion profile",
           "Motion Magic (CTRE)",
-          "MAXMotion (REV)",
           "cruise velocity / acceleration / jerk",
           "ProfiledPIDController / TrapezoidProfile",
           "MotionMagicConfigs",
           "MotionMagicVoltage control request",
-          "REV MAXMotion configuration",
-          "cross-vendor closed-loop API mapping (REV vs. CTRE)",
         ],
         taughtSnippetSummaries: [],
         docsLinks: [
           "https://v6.docs.ctr-electronics.com/en/2024-alpha/docs/api-reference/device-specific/talonfx/closed-loop-requests.html",
-          "https://docs.revrobotics.com/revlib/spark/closed-loop",
         ],
       },
     },
@@ -305,7 +281,6 @@ export const meta: LessonMeta = {
           "open-loop control",
           "closed-loop control",
           "feedback loop",
-          "CAN-based smart motor controllers (TalonFX/SPARK MAX) vs. PWM",
           "proportional (P) term",
           "integral (I) term",
           "derivative (D) term",
@@ -313,7 +288,6 @@ export const meta: LessonMeta = {
           "PID tuning heuristic",
           "velocity control vs. position control",
           "feedforward (introductory)",
-          "REV ClosedLoopController / SparkMaxConfig velocity control",
           "CTRE Slot0Configs / VelocityVoltage control request",
           "control request units",
           "position control overshoot",
@@ -321,13 +295,10 @@ export const meta: LessonMeta = {
           "ArmFeedforward",
           "trapezoidal motion profile",
           "Motion Magic (CTRE)",
-          "MAXMotion (REV)",
           "cruise velocity / acceleration / jerk",
           "ProfiledPIDController / TrapezoidProfile",
           "MotionMagicConfigs",
           "MotionMagicVoltage control request",
-          "REV MAXMotion configuration",
-          "cross-vendor closed-loop API mapping (REV vs. CTRE)",
         ],
         taughtSnippetSummaries: [],
         docsLinks: [],
@@ -343,7 +314,6 @@ export const meta: LessonMeta = {
           "open-loop control",
           "closed-loop control",
           "feedback loop",
-          "CAN-based smart motor controllers (TalonFX/SPARK MAX) vs. PWM",
           "proportional (P) term",
           "integral (I) term",
           "derivative (D) term",
@@ -351,24 +321,20 @@ export const meta: LessonMeta = {
           "PID tuning heuristic",
           "velocity control vs. position control",
           "feedforward (introductory)",
-          "REV ClosedLoopController / SparkMaxConfig velocity control",
           "CTRE Slot0Configs / VelocityVoltage control request",
           "control request units",
         ],
         taughtSnippetSummaries: [
           "DriveSubsystem-velocity-ctre.java: TalonFX Slot0Configs setup + setVelocity(rps) via VelocityVoltage.",
-          "DriveSubsystem-velocity-rev.java: SPARK MAX closedLoop config + setVelocity(rpm) via ClosedLoopController.setReference(kVelocity).",
         ],
         exerciseSummary:
-          "Add setVelocity(rps) using the vendor closed-loop velocity API, expose " +
+          "Add setVelocity(rps) using the TalonFX's VelocityVoltage control request, expose " +
           "live-tunable kP/kI/kD via SmartDashboard/Preferences, bind it to a controller " +
           "button, and tune kP (then kD) until the mechanism reaches and holds target " +
           "velocity within ~0.5s, within a self-chosen tolerance (e.g. +/-5%), without " +
           "visible oscillation.",
         docsLinks: [
           "https://v6.docs.ctr-electronics.com/en/2024-alpha/docs/api-reference/device-specific/talonfx/closed-loop-requests.html",
-          "https://docs.revrobotics.com/revlib/spark/closed-loop",
-          "https://docs.revrobotics.com/revlib/spark/closed-loop/getting-started-with-pid-tuning",
         ],
       },
     },
@@ -382,7 +348,6 @@ export const meta: LessonMeta = {
           "open-loop control",
           "closed-loop control",
           "feedback loop",
-          "CAN-based smart motor controllers (TalonFX/SPARK MAX) vs. PWM",
           "proportional (P) term",
           "integral (I) term",
           "derivative (D) term",
@@ -390,7 +355,6 @@ export const meta: LessonMeta = {
           "PID tuning heuristic",
           "velocity control vs. position control",
           "feedforward (introductory)",
-          "REV ClosedLoopController / SparkMaxConfig velocity control",
           "CTRE Slot0Configs / VelocityVoltage control request",
           "control request units",
           "position control overshoot",
@@ -398,26 +362,22 @@ export const meta: LessonMeta = {
           "ArmFeedforward",
           "trapezoidal motion profile",
           "Motion Magic (CTRE)",
-          "MAXMotion (REV)",
           "cruise velocity / acceleration / jerk",
           "ProfiledPIDController / TrapezoidProfile",
           "MotionMagicConfigs",
           "MotionMagicVoltage control request",
-          "REV MAXMotion configuration",
         ],
         taughtSnippetSummaries: [
           "ArmSubsystem-motionmagic-ctre.java: MotionMagicConfigs (cruise/accel/jerk) + kG + setPosition(rotations) via MotionMagicVoltage.",
-          "ArmSubsystem-maxmotion-rev.java: SparkMaxConfig closedLoop.maxMotion + setPosition(rotations) via ControlType.kMAXMotionPositionControl.",
         ],
         exerciseSummary:
-          "Add setPosition(targetRotations) using CTRE Motion Magic or REV MAXMotion, " +
+          "Add setPosition(targetRotations) using CTRE Motion Magic (MotionMagicVoltage), " +
           "configure cruise velocity/acceleration/jerk as tunable dashboard numbers, add a " +
           "gravity feedforward term for arm mechanisms, and bind two buttons to two target " +
           "positions (e.g. stow/score) with smooth, non-oscillating transitions in " +
           "simulation.",
         docsLinks: [
           "https://v6.docs.ctr-electronics.com/en/2025/docs/api-reference/device-specific/talonfx/motion-magic.html",
-          "https://docs.revrobotics.com/revlib/spark/closed-loop/maxmotion-position-control",
           "https://docs.wpilib.org/en/stable/docs/software/commandbased/profile-subsystems-commands.html",
           "https://docs.wpilib.org/en/stable/docs/software/commandbased/profilepid-subsystems-commands.html",
         ],
@@ -433,7 +393,6 @@ export const meta: LessonMeta = {
           "open-loop control",
           "closed-loop control",
           "feedback loop",
-          "CAN-based smart motor controllers (TalonFX/SPARK MAX) vs. PWM",
           "proportional (P) term",
           "integral (I) term",
           "derivative (D) term",
@@ -441,7 +400,6 @@ export const meta: LessonMeta = {
           "PID tuning heuristic",
           "velocity control vs. position control",
           "feedforward (introductory)",
-          "REV ClosedLoopController / SparkMaxConfig velocity control",
           "CTRE Slot0Configs / VelocityVoltage control request",
           "control request units",
           "position control overshoot",
@@ -449,13 +407,10 @@ export const meta: LessonMeta = {
           "ArmFeedforward",
           "trapezoidal motion profile",
           "Motion Magic (CTRE)",
-          "MAXMotion (REV)",
           "cruise velocity / acceleration / jerk",
           "ProfiledPIDController / TrapezoidProfile",
           "MotionMagicConfigs",
           "MotionMagicVoltage control request",
-          "REV MAXMotion configuration",
-          "cross-vendor closed-loop API mapping (REV vs. CTRE)",
         ],
         taughtSnippetSummaries: [],
         docsLinks: [],
