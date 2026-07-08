@@ -48,6 +48,37 @@ function sessionFromToken(token: string): SessionInfo {
   };
 }
 
+/**
+ * Obtain a session token. Tries the same-origin server route first (secure, Vercel-friendly),
+ * then falls back to a direct orchestrator POST (dev / classroom-LAN without a server issuer).
+ */
+async function issueToken(studentId: string, lessonId: string): Promise<string> {
+  const payload = JSON.stringify({ studentId, lessonId });
+  try {
+    const res = await fetch("/api/workbench-session", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: payload,
+    });
+    if (res.ok) {
+      const body = (await res.json()) as { authToken?: string };
+      if (body.authToken) return body.authToken;
+    }
+    // 404 (route absent) or other -> fall through to the direct orchestrator call.
+  } catch {
+    /* same-origin route unavailable; try the orchestrator directly */
+  }
+
+  const res = await fetch(`${ORCH_BASE}/api/session`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: payload,
+  });
+  if (!res.ok) throw new Error(`orchestrator returned ${res.status}`);
+  const body = (await res.json()) as { authToken: string };
+  return body.authToken;
+}
+
 interface SimTelemetry {
   connected: boolean;
   frameCount: number;
@@ -100,29 +131,14 @@ export function WpilibWorkbench({
       try {
         let info: SessionInfo;
         if (authToken) {
+          // Preferred production path: a token already issued server-side (props).
           info = sessionFromToken(authToken);
         } else {
-          // Simple/dev mode: ask the orchestrator to create a session for us.
-          const res = await fetch(`${ORCH_BASE}/api/session`, {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ studentId, lessonId }),
-          });
-          if (!res.ok) throw new Error(`orchestrator returned ${res.status}`);
-          const body = (await res.json()) as {
-            authToken: string;
-            iframeUrl: string;
-            halsimwsPath: string;
-            eventsUrl: string;
-            statusUrl: string;
-          };
-          info = {
-            token: body.authToken,
-            iframeUrl: body.iframeUrl,
-            halsimwsPath: body.halsimwsPath,
-            eventsUrl: body.eventsUrl,
-            statusUrl: body.statusUrl,
-          };
+          // Otherwise issue one now. Prefer the same-origin server route (keeps the
+          // orchestrator secret + container-spawning off the public client, works on
+          // Vercel); fall back to a direct orchestrator POST for dev/LAN setups.
+          const token = await issueToken(studentId, lessonId);
+          info = sessionFromToken(token);
         }
         if (cancelled) return;
         setSession(info);
