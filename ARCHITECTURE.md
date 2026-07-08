@@ -63,10 +63,13 @@ infrastructure on class day and resting on assumptions that are not WPILib-docum
 project now includes a second, non-Next.js service:
 
 ```
-Student browser
-   └─ Next.js lesson page
+Student browser (anywhere on the public internet — site is a public Vercel deployment)
+   └─ Next.js lesson page (Vercel)
         └─ <WpilibWorkbench lessonId studentId mode /> (iframe + WS)
-               └─ Orchestrator service (separate small Node service, NOT part of the Next.js app)
+               │  base URL from NEXT_PUBLIC_WPILIB_ORCHESTRATOR_URL
+               └─ Orchestrator service (separate small Node service, NOT part of the Next.js
+                  app, NOT deployable to Vercel — runs on the mentor's own VPS, since it must
+                  hold persistent Docker containers) reachable over public HTTPS
                      ├─ issues short-lived auth tokens, tracks (studentId, lessonId) → container
                      ├─ reverse-proxies iframe traffic to the student's code-server container
                      └─ reverse-proxies a WebSocket to that container's HALSimWS port
@@ -75,6 +78,18 @@ Student browser
                                vscjava.vscode-java-debug + vscjava.vscode-gradle (Open VSX),
                                lesson template pre-opened, HALSimWS enabled, headless sim
 ```
+
+**Revised deployment decision:** the Next.js app is a **public Vercel deployment**, not
+run locally on a classroom machine as the original draft assumed. Since Vercel is
+serverless and cannot host persistent Docker containers, the orchestrator + container fleet
+runs separately on **the mentor's own VPS**, reachable over the public internet (not a
+classroom LAN) at a URL configured via `NEXT_PUBLIC_WPILIB_ORCHESTRATOR_URL`. Expected
+scale: **10+ concurrent students** sharing that one VPS's container fleet — the
+orchestrator must be sized and rate-limited for that (see
+`services/wpilib-orchestrator/README.md` for sizing guidance), and, because the
+orchestrator is now reachable by anyone who finds the URL rather than just people in a
+physical classroom, auth/token validation and per-token concurrency caps are load-bearing,
+not a nice-to-have. CORS on the orchestrator must allow the Vercel deployment's origin.
 
 Java-only (no C++ track) — this sidesteps the one confirmed landmine: the Microsoft
 C/C++ extension's license lockdown against non-Microsoft VS Code builds, which does not
@@ -125,31 +140,55 @@ interface WorkspaceSnapshot {
 }
 ```
 
-### What must happen before class (mentor-facing, from the research doc)
+### What must happen before class (mentor-facing, updated for the VPS/public deployment)
 
-- Pre-pull/build the container image on the host that will run the orchestrator —
-  classroom-local machine strongly preferred over a cloud VM (removes WAN dependency
-  during the live session).
-- Load-test with the actual expected student count — RAM/CPU per concurrent
-  `code-server` + Gradle session is not yet benchmarked.
+- Pre-pull/build the container image on the VPS that runs the orchestrator (§9) — this
+  replaces the original draft's "classroom-local machine" assumption now that the site is
+  publicly deployed; the VPS is reachable over the public internet, not a LAN, so its own
+  network reliability/bandwidth is now what matters instead of a WAN dependency.
+- Size the VPS to the expected concurrent load (10+ students, §9) — RAM/CPU per
+  concurrent `code-server` + Gradle session is not yet benchmarked, only estimated from the
+  Day-0 spike's single-session numbers (`docs/drafts/day0-spike-results.md` §6).
 - Keep the local-install fallback lesson-guide mode available for the whole class if
-  infra fails, or per-student if someone prefers their own install.
+  the VPS/orchestrator is unreachable or overloaded, or per-student if someone prefers
+  their own install.
 
 ## 5. AI teaching assistant
 
 **Model: `claude-sonnet-5`** (not Haiku — needs real code-semantics reasoning to find the
-actual bug and calibrate a hint; not Opus — unnecessary cost for short-turn Q&A). Estimated
-cost for a 20-30 student, 2-3hr class: **~$3-10**, worst case ~$25-30 (see
-`docs/drafts/ai-assistant.md` §2.6 for the full breakdown).
+actual bug and calibrate a hint; not Opus — unnecessary cost for short-turn Q&A).
+
+**Decision (revised from the original draft): bring-your-own-key, not a mentor-paid shared
+key.** The original cost estimate (~$3-10 for a single 20-30 student classroom session,
+`docs/drafts/ai-assistant.md` §2.6) assumed a private, local-only deployment with one
+mentor-provisioned key and a bounded roster. Once the site is a **publicly accessible
+Vercel deployment**, that model doesn't hold: traffic isn't bounded to a known roster, and
+a single shared key has unbounded cost/abuse exposure. Instead, each student supplies their
+own Anthropic API key from the browser (`AiAssistantPanel` settings, ⚙ icon) — stored only
+in that student's own `localStorage`, sent per-request in an `x-anthropic-api-key` header,
+never persisted server-side or logged. `ANTHROPIC_API_KEY` (server env var) remains
+supported purely as a same-origin fallback for a mentor running this locally for their own
+class and choosing to cover the cost with one shared key — a client-supplied key always
+takes priority when both are present.
+
+As an alternative some students may prefer: since the WPILib workbench is a stock
+`code-server` instance, a student can also use their own GitHub Copilot (or another
+Open VSX-available AI coding extension) directly inside the embedded editor, under their
+own subscription — this needs no platform-side configuration, it's just available to them
+like any other VS Code extension.
 
 ```
 Browser (AiAssistantPanel) → POST /api/assistant { messages, lessonId, sectionId, exerciseId? }
+                              header: x-anthropic-api-key (student's own key, if set)
    → Route Handler (server-only) → resolve SectionAiContext → build system prompt
-   → Anthropic Messages API (streaming) → chunks streamed straight through to the browser
+   → Anthropic Messages API (streaming, using the client-supplied key if present, else
+     ANTHROPIC_API_KEY) → chunks streamed straight through to the browser
 ```
 
-- `ANTHROPIC_API_KEY` is read only inside the route handler (`process.env`), never sent to
-  the client.
+- Neither the client-supplied key nor `ANTHROPIC_API_KEY` is ever logged or echoed back.
+- Missing/invalid key is a distinct error path (`missing_api_key` / `invalid_api_key`,
+  `AssistantErrorBody.code`) that reopens the settings panel client-side, rather than a
+  generic "assistant unavailable" message — the fix is actionable by the student themselves.
 - **Pedagogy:** concept questions answered fully; debugging help points at the real bug
   without rewriting surrounding code; practice-exercise help climbs a 5-rung hint ladder
   (clarify → name the concept → pseudocode → point to docs/taught examples → full code
@@ -239,18 +278,42 @@ docs/
 
 ## 9. Deployment
 
-Still local-first for the Next.js app itself (`git clone && npm install && npm run dev`,
-one instance per student's laptop for the practice portion — flagged as an assumption in
-the original draft, now effectively confirmed since the container-fleet decision requires
-the *opposite* for the WPILib embed specifically: **one shared orchestrator + container
-host, reachable by every student's browser on the classroom LAN**, most likely the
-mentor's machine or a machine physically in the room (to avoid WAN dependency during the
-live session). Do not statically export the Next.js app (`next export`) — the AI
-assistant route handler needs a real Node server regardless.
+**Revised from the original draft** (see §4/§5 decision notes): the site is a **public
+Vercel deployment**, not a local-only tool.
+
+- **Next.js app → Vercel.** Lesson content, the AI assistant route handler
+  (`/api/assistant`), and the `WpilibWorkbench`/`AiAssistantPanel` UI all ship as the
+  normal Vercel deployment. Do not statically export (`next export`) — the assistant route
+  needs a real server runtime. `ANTHROPIC_API_KEY` is optional in this environment (BYOK is
+  the default, §5); `NEXT_PUBLIC_WPILIB_ORCHESTRATOR_URL` must be set to the orchestrator's
+  public URL (below).
+- **WPILib orchestrator + container fleet → the mentor's own VPS**, not Vercel. This is the
+  one piece that cannot be serverless: it holds persistent per-student Docker containers.
+  Run it on a VPS the mentor controls, in front of a reverse proxy (Caddy/nginx) doing TLS
+  termination (Let's Encrypt), with CORS configured to allow the Vercel deployment's
+  origin. Expected load: **10+ concurrent students** — see
+  `services/wpilib-orchestrator/README.md` for the concurrency cap / VPS sizing guidance.
+  Because this host is now reachable from the public internet rather than a trusted
+  classroom LAN, its auth-token validation and per-token container-start limits are a hard
+  requirement, not a nice-to-have.
+- Keep the local-install fallback lesson-guide mode available regardless — if the VPS is
+  unreachable or overloaded, students should still be able to follow along with a locally
+  installed WPILib toolchain.
 
 ## 10. Open items to confirm during Phase 3
 
-1. Day-0 spike result (task tracked separately) — gates §4 before orchestrator build-out.
+1. ~~Day-0 spike result~~ — **resolved**: viable, with the caveat that lesson templates
+   must be hand-authored against current GradleRIO rather than the Open VSX extension's
+   wizard output (`docs/drafts/day0-spike-results.md`).
 2. Exact `lessonId`/`sectionId` values, once lesson content is ported into `content/lessons/`.
 3. Whether `CodeBlock`'s syntax highlighter/theme should be shared with whatever the
    WPILib embed's editor uses, for visual consistency (flagged by the AI assistant draft).
+4. **VPS sizing** — the Day-0 spike measured only a single cold session; real concurrent
+   RAM/CPU headroom for 10+ simultaneous `code-server` + Gradle sessions on one VPS is not
+   yet load-tested (no multi-container environment available during Phase 3 build-out).
+   Mentor should load-test with the real target VPS before relying on it for a live class.
+5. **Access control for the public deployment** — currently: AI assistant is BYOK (no
+   platform-side cost exposure), and the workbench relies on the orchestrator's
+   auth-token + per-token concurrency caps to bound container-spinning abuse. No login/
+   account system exists. If abuse becomes a problem in practice, revisit toward a shared
+   class code or real auth (flagged, not yet needed as of this writing).
