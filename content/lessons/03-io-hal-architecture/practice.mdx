@@ -16,17 +16,21 @@ closed-loop mechanism, with no IO classes yet.
   **Steps:**
 
   1. Create the `XyzIO` interface for your mechanism (flywheel, arm, or elevator,
-     depending on your scaffold variant) with an `XyzIOInputs` static nested class
-     holding at minimum: applied voltage, current draw, and the primary control variable
-     (velocity or position).
-  2. Add `updateInputs(XyzIOInputs inputs)`, `setVoltage(double volts)`, and the
+     depending on your scaffold variant) with an `@AutoLog`-annotated `XyzIOInputs`
+     static nested class holding at minimum: applied voltage, stator/supply current
+     draw, and the primary control variable (velocity or position, in rotations, to
+     match the TalonFX's native units).
+  2. Add `updateInputs(XyzIOInputs inputs)`, `setVoltage(double voltage)`, and the
      closed-loop setpoint method (`setVelocity`/`setPosition`) to the interface, each
      with a default no-op body.
-  3. Create `XyzIOReal` implementing the interface, moving the existing vendor-object
-     construction and control calls from the subsystem into this class.
+  3. Create `XyzIOReal` implementing the interface, moving the existing `TalonFX`
+     construction and control calls from the subsystem into this class, reading sensor
+     data via `StatusSignal`s (`talon.getVelocity()`, `talon.getMotorVoltage()`, etc.)
+     inside `updateInputs`.
   4. Update the subsystem class to take `XyzIO io` via constructor injection, store an
-     `inputs` instance, and call `io.updateInputs(inputs)` in `periodic()` before any
-     other logic.
+     `XyzIOInputsAutoLogged inputs` instance (the `@AutoLog`-codegen'd class), and call
+     `io.updateInputs(inputs)` followed by `Logger.processInputs(...)` in `periodic()`
+     before any other logic.
   5. Update `RobotContainer` to construct the subsystem with `new XyzIOReal(...)`.
 
   **Success criteria:** the project builds (`./gradlew build` or VS Code "Build Robot
@@ -51,11 +55,13 @@ closed-loop mechanism, with no IO classes yet.
      getters (e.g. `sim.getAngularVelocityRadPerSec()`).
   3. Implement `setVoltage`/`setVelocity`/`setPosition` on the sim side to drive the
      physics sim object (e.g. `sim.setInputVoltage(volts)`), matching the same
-     closed-loop behavior (PID/Motion Magic) as the real implementation. If the
-     subsystem's PID logic lives only in the subsystem or the real IO class, sim needs
-     equivalent handling — either a software PID controller run inside `XyzIOSim`, or,
-     for CTRE Phoenix 6, its simulation `SimState`. Check which pattern your scaffold
-     uses and follow its convention.
+     closed-loop behavior (the real `TalonFX`'s onboard `VelocityVoltage`/Motion Magic
+     control) as the real implementation. Since that closed loop runs on the TalonFX
+     itself in the real implementation, sim needs equivalent handling — either a
+     software `PIDController`/`ProfiledPIDController` run inside `XyzIOSim` (the
+     approach used here), or, if you want closer parity with the real controller's
+     firmware behavior, driving the TalonFX's own `TalonFXSimState`. Check which pattern
+     your scaffold uses and follow its convention.
   4. Wire `RobotContainer` to choose the implementation once:
      `new Xyz(RobotBase.isReal() ? new XyzIOReal(...) : new XyzIOSim())`.
   5. Launch simulation via the WPILib extension's "Simulate Robot Code" command, open
@@ -137,8 +143,8 @@ closed-loop mechanism, with no IO classes yet.
 </Callout>
 
 <Callout type="warning" title='"Cannot resolve symbol" after moving hardware construction into the IO class'>
-  It's easy to forget to remove the now-duplicate `TalonFX`/`SparkMax` field from the
-  subsystem class itself, or forget to update imports after moving code between files.
+  It's easy to forget to remove the now-duplicate `TalonFX` field from the subsystem
+  class itself, or forget to update imports after moving code between files.
 </Callout>
 
 <Callout type="warning" title="Inputs appear to update in sim but the value is always zero or NaN">
@@ -148,9 +154,9 @@ closed-loop mechanism, with no IO classes yet.
 </Callout>
 
 <Callout type="warning" title="PID/Motion Magic behaves differently (or not at all) in sim vs. real">
-  If closed-loop control lives inside the vendor's real hardware (e.g. TalonFX's onboard
-  Motion Magic), the sim implementation needs its own equivalent control loop — either a
-  software `PIDController` run inside `XyzIOSim`, or, for CTRE devices, driving the
+  If closed-loop control lives inside the TalonFX's onboard firmware (e.g. `VelocityVoltage`
+  or Motion Magic), the sim implementation needs its own equivalent control loop — either a
+  software `PIDController` run inside `XyzIOSim`, or driving the TalonFX's own
   `TalonFXSimState` correctly. The two implementations are not automatically equivalent
   just because they share an interface.
 </Callout>

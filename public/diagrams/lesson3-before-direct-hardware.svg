@@ -1,6 +1,6 @@
 <svg viewBox="0 0 800 320" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" font-family="ui-sans-serif, system-ui, sans-serif">
   <title id="title">Before: direct hardware calls</title>
-  <desc id="desc">A Subsystem box with an arrow directly into a TalonFX/SparkMax hardware box, and a disconnected Simulation box with a red X, showing simulation cannot plug in.</desc>
+  <desc id="desc">A Subsystem box with an arrow directly into a TalonFX hardware box, and a disconnected Simulation box with a red X, showing simulation cannot plug in.</desc>
   <rect width="800" height="320" fill="none" />
 
   <!-- Subsystem box -->
@@ -14,7 +14,7 @@
 
   <!-- TalonFX box -->
   <rect x="360" y="120" width="220" height="80" rx="8" fill="#0f766e" stroke="#115e59" stroke-width="2" />
-  <text x="470" y="155" fill="#ecfdf5" font-size="18" font-weight="600" text-anchor="middle">TalonFX / SparkMax</text>
+  <text x="470" y="155" fill="#ecfdf5" font-size="18" font-weight="600" text-anchor="middle">TalonFX</text>
   <text x="470" y="176" fill="#a7f3d0" font-size="12" text-anchor="middle">vendor hardware</text>
 
   <!-- Disconnected Simulation box -->

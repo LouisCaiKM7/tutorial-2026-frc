@@ -15,14 +15,15 @@ export const meta: LessonMeta = {
   summary:
     "Steps back from tuning a single mechanism to structuring an entire competitive " +
     "robot codebase using the IO/HAL pattern popularized by FRC 6328's AdvantageKit: " +
-    "every subsystem talks to hardware only through a small interface, an inputs struct " +
-    "refreshed once per loop, and real/sim (and optionally replay) implementations. " +
-    "Students refactor the Lesson 2 closed-loop subsystem into this pattern, then apply " +
-    "it to a second subsystem while organizing whole-robot Constants and shared state.",
+    "every subsystem talks to hardware only through a small interface, an @AutoLog " +
+    "inputs struct refreshed once per loop, and real (CTRE Phoenix 6 TalonFX) / sim " +
+    "(and optionally replay) implementations. Students refactor the Lesson 2 " +
+    "closed-loop subsystem into this pattern, then apply it to a second subsystem " +
+    "while organizing whole-robot Constants and shared state.",
   objectives: [
     "Explain, in their own words, why direct hardware calls inside a subsystem make simulation and testing hard, and what problem the IO pattern solves.",
-    "Write an XyzIO interface with an XyzIOInputs class (plain fields or @AutoLog-style) and an updateInputs(XyzIOInputs inputs) method.",
-    "Implement a real IO class that wraps a vendor motor controller (TalonFX or SPARK MAX) and populates the inputs object each cycle.",
+    "Write an XyzIO interface with an @AutoLog-annotated XyzIOInputs class and an updateInputs(XyzIOInputs inputs) method.",
+    "Implement a real IO class that wraps a CTRE Phoenix 6 TalonFX and populates the inputs object each cycle from its StatusSignals.",
     "Implement a sim IO class that wraps a WPILib physics sim class (DCMotorSim, FlywheelSim, or DifferentialDrivetrainSim) and populates the same inputs object.",
     "Refactor an existing subsystem (from a Lesson-2-style direct-hardware-call implementation) to depend on the IO interface instead of a concrete hardware class, with hardware vs. sim selected once, centrally, based on RobotBase.isReal().",
     "Organize a multi-subsystem project's Constants (per-subsystem nested classes or separate files) and explain what robot-wide state (e.g. an enum-based RobotState or superstructure state) is for and when to reach for it.",
@@ -30,8 +31,8 @@ export const meta: LessonMeta = {
   ],
   prerequisites: [
     "Lesson 1 - Subsystems and RobotContainer: the Subsystem/Command split and where subsystems are instantiated and wired up.",
-    "Lesson 2 - Velocity/Position Control: a working closed-loop subsystem (PID and/or Motion Magic) making direct vendor API calls; this lesson takes that exact subsystem and makes it simulatable.",
-    "Lesson 2 - Motor Controller APIs: familiarity with either the CTRE Phoenix 6 or REV SPARK APIs, since the real IO implementation is a thin wrapper around exactly those calls.",
+    "Lesson 2 - Velocity/Position Control: a working closed-loop subsystem (PID and/or Motion Magic) making direct TalonFX API calls; this lesson takes that exact subsystem and makes it simulatable.",
+    "Lesson 2 - Motor Controller APIs: familiarity with the CTRE Phoenix 6 TalonFX API, since the real IO implementation is a thin wrapper around exactly those calls.",
   ],
   totalMinutes: 165,
   agenda: [
@@ -98,14 +99,14 @@ export const meta: LessonMeta = {
           "Why direct calls block unit testing without a roboRIO or simulated hardware object",
           "Why direct calls force scattered RobotBase.isReal() branches",
           "Why direct calls block logging/replay tooling from having a single chokepoint",
-          "XyzIOInputs data struct (plain public fields)",
+          "XyzIOInputs data struct (@AutoLog-annotated, plain public fields)",
           "XyzIO interface with default no-op methods",
           "updateInputs(inputs) as the single hardware-read chokepoint",
           "Subsystem reads only from the inputs struct, never raw io calls outside updateInputs",
           "Constructor-injected IO chosen once in RobotContainer",
         ],
         taughtSnippetSummaries: [
-          "FlywheelIO.java: interface with FlywheelIOInputs nested class and default no-op updateInputs/setVoltage/setVelocity methods.",
+          "FlywheelIO.java: interface with an @AutoLog-annotated FlywheelIOInputs nested class and default no-op updateInputs/setVoltage/setVelocity methods.",
         ],
         docsLinks: [
           "https://docs.advantagekit.org/data-flow/recording-inputs/io-interfaces/",
@@ -120,11 +121,11 @@ export const meta: LessonMeta = {
         sectionType: "demo",
         taughtConcepts: [
           "Direct hardware calls inside subsystem methods (Lesson 2 style)",
-          "XyzIOInputs data struct (plain public fields)",
+          "XyzIOInputs data struct (@AutoLog-annotated, plain public fields)",
           "XyzIO interface with default no-op methods",
           "updateInputs(inputs) as the single hardware-read chokepoint",
           "Constructor-injected IO chosen once in RobotContainer",
-          "XyzIOReal wraps vendor hardware (TalonFX/SparkMax) and fills inputs from sensor getters",
+          "XyzIOReal wraps a CTRE Phoenix 6 TalonFX and fills inputs from its StatusSignal getters",
           "Pure refactor with no behavior change (before/after parity)",
         ],
         taughtSnippetSummaries: [
@@ -133,7 +134,6 @@ export const meta: LessonMeta = {
         ],
         docsLinks: [
           "https://v6.docs.ctr-electronics.com/en/stable/docs/api-reference/simulation/simulation-intro.html",
-          "https://docs.revrobotics.com/revlib/spark/sim/simulation-getting-started",
         ],
       },
     },
@@ -144,11 +144,11 @@ export const meta: LessonMeta = {
       aiContext: {
         sectionType: "exercise",
         taughtConcepts: [
-          "XyzIOInputs data struct (plain public fields)",
+          "XyzIOInputs data struct (@AutoLog-annotated, plain public fields)",
           "XyzIO interface with default no-op methods",
           "updateInputs(inputs) as the single hardware-read chokepoint",
           "Constructor-injected IO chosen once in RobotContainer",
-          "XyzIOReal wraps vendor hardware (TalonFX/SparkMax) and fills inputs from sensor getters",
+          "XyzIOReal wraps a CTRE Phoenix 6 TalonFX and fills inputs from its StatusSignal getters",
         ],
         exerciseSummary:
           "Create the XyzIO interface + XyzIOInputs nested class, an XyzIOReal " +
@@ -168,10 +168,10 @@ export const meta: LessonMeta = {
       aiContext: {
         sectionType: "exercise",
         taughtConcepts: [
-          "XyzIOInputs data struct (plain public fields)",
+          "XyzIOInputs data struct (@AutoLog-annotated, plain public fields)",
           "XyzIO interface with default no-op methods",
           "updateInputs(inputs) as the single hardware-read chokepoint",
-          "XyzIOReal wraps vendor hardware (TalonFX/SparkMax) and fills inputs from sensor getters",
+          "XyzIOReal wraps a CTRE Phoenix 6 TalonFX and fills inputs from its StatusSignal getters",
           "XyzIOSim wraps a WPILib physics sim class (FlywheelSim/SingleJointedArmSim/ElevatorSim/DCMotorSim)",
           "sim.update(dt) must run before reading sim getters",
           "RobotBase.isReal() selects real vs. sim implementation once in RobotContainer",
@@ -246,7 +246,7 @@ export const meta: LessonMeta = {
         sectionType: "exercise",
         taughtConcepts: [
           "XyzIO interface with default no-op methods",
-          "XyzIOReal wraps vendor hardware (TalonFX/SparkMax) and fills inputs from sensor getters",
+          "XyzIOReal wraps a CTRE Phoenix 6 TalonFX and fills inputs from its StatusSignal getters",
           "XyzIOSim wraps a WPILib physics sim class (FlywheelSim/SingleJointedArmSim/ElevatorSim/DCMotorSim)",
           "RobotBase.isReal() selects real vs. sim implementation once in RobotContainer",
           "Constants organized as nested per-subsystem static classes (or per-subsystem files)",

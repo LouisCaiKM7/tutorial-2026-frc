@@ -4,16 +4,17 @@ import { Diagram } from "@/components/content/Diagram";
 
 # IO Structure and Whole-Robot Programming — Lecture
 
-Lesson 2 got one mechanism tuned and working with direct calls into a vendor motor
-controller. This lesson steps back from a single mechanism to a whole competitive robot
+Lesson 2 got one mechanism tuned and working with direct calls into a CTRE Phoenix 6
+`TalonFX`. This lesson steps back from a single mechanism to a whole competitive robot
 codebase. You'll learn the **IO/HAL (hardware abstraction layer) pattern** used by modern
 competitive FRC teams — popularized by FRC 6328's AdvantageKit, but useful with or without
-AdvantageKit itself. Every subsystem talks to hardware only through a small interface
-(`XyzIO`), a companion "inputs" struct (`XyzIOInputs`) refreshed once per loop via
-`updateInputs()`, and one or more concrete implementations (real hardware, physics
-simulation, and — in advanced setups — log replay). The payoff: a whole robot's worth of
-subsystems become independently unit-testable, simulatable without a physical robot in the
-room, and swappable between "real" and "sim" with zero changes to command logic.
+AdvantageKit itself. We'll teach it in this team's house style: every subsystem talks to
+hardware only through a small interface (`XyzIO`), a companion `@AutoLog`-annotated
+"inputs" struct (`XyzIOInputs`) refreshed once per loop via `updateInputs()`, and one or
+more concrete implementations (real `TalonFX` hardware, physics simulation, and — in
+advanced setups — log replay). The payoff: a whole robot's worth of subsystems become
+independently unit-testable, simulatable without a physical robot in the room, and
+swappable between "real" and "sim" with zero changes to command logic.
 
 By the end of today you'll refactor the Lesson 2 closed-loop subsystem into this pattern,
 and use the same shape to organize a multi-subsystem project's `Constants` and shared
@@ -23,10 +24,9 @@ structurally.
 
 ## 3.1 Why direct hardware calls don't scale
 
-Recall Lesson 2's subsystem: it calls `talonFX.setControl(...)` or
-`sparkClosedLoopController.setReference(...)` directly, inside subsystem methods. That's
-fine for one mechanism learned in isolation — it breaks down at whole-robot scale, for
-three concrete reasons:
+Recall Lesson 2's subsystem: it calls `talonFX.setControl(...)` directly, inside
+subsystem methods. That's fine for one mechanism learned in isolation — it breaks down
+at whole-robot scale, for three concrete reasons:
 
 1. **You can't unit-test subsystem logic** without a roboRIO, or a simulated hardware
    object physically constructed inside the subsystem.
@@ -38,7 +38,7 @@ three concrete reasons:
 
 <Diagram
   src="/diagrams/lesson3-before-direct-hardware.svg"
-  alt="A Subsystem box with an arrow directly into a TalonFX/SparkMax box, and a disconnected Simulation box with a red X"
+  alt="A Subsystem box with an arrow directly into a TalonFX box, and a disconnected Simulation box with a red X"
   caption="Direct hardware calls have no seam for sim/replay to plug into."
 />
 
@@ -60,51 +60,72 @@ three concrete reasons:
 </Callout>
 
 By the end of this session, the Lesson 2 subsystem will take an `XyzIO` in its
-constructor instead of constructing a `TalonFX`/`SparkMax` itself, and `RobotContainer`
-will decide real-vs-sim in exactly one place.
+constructor instead of constructing a `TalonFX` itself, and `RobotContainer` will decide
+real-vs-sim in exactly one place.
 
 ## 3.2 The IO pattern: interface, inputs, updateInputs
 
-There are three pieces to this pattern, illustrated here with a flywheel:
+There are three pieces to this pattern. We'll teach it in team 6941's actual house style —
+CTRE Phoenix 6 `TalonFX` as the only motor controller, AdvantageKit's `@AutoLog` annotation
+on the inputs class — because that's exactly what you'll see in the embedded workbench
+from this lesson onward. We'll illustrate it with a flywheel:
 
-1. **`XyzIOInputs`** — a small class (or `@AutoLog`-annotated class, if using
-   AdvantageKit's logging) with plain public fields for every piece of data the
-   subsystem reads from hardware: `velocityRadPerSec`, `appliedVolts`, `currentAmps`,
-   `positionRad`, etc.
+1. **`XyzIOInputs`** — an `@AutoLog`-annotated class with plain public fields for every
+   piece of data the subsystem reads from hardware: `velocityRotPerSec`, `appliedVolts`,
+   `statorCurrentAmps`, `supplyCurrentAmps`, `tempCelsius`, etc. The `@AutoLog` annotation
+   is an AdvantageKit annotation processor that code-gens a companion
+   `FlywheelIOInputsAutoLogged` class (with `toLog`/`fromLog` implementations) at build
+   time — that's the class the subsystem actually instantiates, so every field is logged
+   to NetworkTables automatically, with no extra work on your part.
 2. **`XyzIO` interface** — declares `void updateInputs(XyzIOInputs inputs)` (fills in the
    inputs struct from whatever hardware/sim backs this implementation) plus any output
-   methods the subsystem needs, e.g. `void setVoltage(double volts)`,
-   `void setVelocity(double radPerSec)`. Every method gets a **default (no-op) body** in
+   methods the subsystem needs, e.g. `void setVoltage(double voltage)`,
+   `void setVelocity(double velocityRotPerSec)`, and `void updateConfigs(...)` for pushing
+   closed-loop gains to the controller. Every method gets a **default (no-op) body** in
    the interface, so implementations only override what they actually support.
-3. **Implementations** — `XyzIOReal` wraps the vendor object (`TalonFX`, `SparkMax`) and,
-   in `updateInputs`, reads its sensors into the fields; `XyzIOSim` wraps a WPILib physics
-   sim object (`DCMotorSim`/`FlywheelSim`/`DifferentialDrivetrainSim`) and does the same
-   from simulated state.
+3. **Implementations** — `XyzIOReal` wraps a CTRE Phoenix 6 `TalonFX` and, in
+   `updateInputs`, refreshes and reads its `StatusSignal`s into the fields; `XyzIOSim`
+   wraps a WPILib physics sim object (`DCMotorSim`/`FlywheelSim`/
+   `DifferentialDrivetrainSim`) and does the same from simulated state.
 
 <CodeBlock language="java" filename="FlywheelIO.java">
-{`public interface FlywheelIO {
-  class FlywheelIOInputs {
-    public double velocityRadPerSec = 0.0;
-    public double appliedVolts = 0.0;
-    public double currentAmps = 0.0;
-  }
+{`import org.littletonrobotics.junction.AutoLog;
 
+public interface FlywheelIO {
   /** Fills in the inputs object from whatever hardware/sim backs this implementation. */
   default void updateInputs(FlywheelIOInputs inputs) {}
 
+  /** Push closed-loop gains (kP..kS) to the underlying controller. */
+  default void updateConfigs(double kp, double ki, double kd, double ka, double kv, double ks) {}
+
   /** Open-loop voltage output. No-op by default. */
-  default void setVoltage(double volts) {}
+  default void setVoltage(double voltage) {}
+
+  default void stop() {
+    setVoltage(0.0);
+  }
 
   /** Closed-loop velocity setpoint. No-op by default. */
-  default void setVelocity(double velocityRadPerSec) {}
+  default void setVelocity(double velocityRotPerSec) {}
+
+  @AutoLog
+  class FlywheelIOInputs {
+    public double velocityRotPerSec = 0.0;
+    public double appliedVolts = 0.0;
+    public double statorCurrentAmps = 0.0;
+    public double supplyCurrentAmps = 0.0;
+    public double tempCelsius = 0.0;
+  }
 }`}
 </CodeBlock>
 
-The subsystem's new shape: it holds an `XyzIO io` and an
-`XyzIOInputs inputs = new XyzIOInputs()` field, calls `io.updateInputs(inputs)` once per
-`periodic()`, and reads `inputs.velocityRadPerSec` etc. for all subsequent logic — **never
-reaching back into `io` for raw sensor reads outside of `updateInputs`.** The
-constructor-injection wiring lives in `RobotContainer`:
+The subsystem's new shape: it holds an `XyzIO io` field and a
+`FlywheelIOInputsAutoLogged inputs = new FlywheelIOInputsAutoLogged()` field — the
+`@AutoLog`-codegen'd class, not the plain inputs class directly — calls
+`io.updateInputs(inputs)` once per `periodic()` and then `Logger.processInputs(name,
+inputs)` to record them, and reads `inputs.velocityRotPerSec` etc. for all subsequent
+logic — **never reaching back into `io` for raw sensor reads outside of
+`updateInputs`.** The constructor-injection wiring lives in `RobotContainer`:
 `new Flywheel(RobotBase.isReal() ? new FlywheelIOReal(...) : new FlywheelIOSim())` — this
 is the *one* place hardware-vs-sim is decided for that subsystem.
 
@@ -135,10 +156,10 @@ is the *one* place hardware-vs-sim is decided for that subsystem.
   amount of time? That's what sim is for.
 </Callout>
 
-One extension worth knowing about (not required today): AdvantageKit's `@AutoLog`
-annotation codegens `toLog`/`fromLog` for the inputs class, so a third implementation,
-"replay," can feed inputs from a recorded log file instead of live hardware or sim — same
-interface, third implementation, zero subsystem changes.
+One extension worth knowing about (not required today): because `@AutoLog` already
+codegens `toLog`/`fromLog` for the inputs class, a third implementation, "replay," can
+feed inputs from a recorded log file instead of live hardware or sim — same interface,
+third implementation, zero subsystem changes.
 
 ## 3.3 Live demo: refactoring a subsystem to IO
 
@@ -146,15 +167,18 @@ Follow along as the mentor refactors the scaffold's existing closed-loop subsyst
 `Flywheel.java`), which currently constructs a `TalonFX` directly in its constructor and
 calls `setControl` directly in a `setVelocity` method.
 
-1. Create `FlywheelIO.java` — the interface with a `FlywheelIOInputs` inner/nested class
-   (fields: `velocityRadPerSec`, `appliedVolts`, `currentAmps`) and methods
-   `updateInputs`, `setVoltage`, `setVelocity` (all default no-op), as above.
+1. Create `FlywheelIO.java` — the interface with an `@AutoLog`-annotated
+   `FlywheelIOInputs` nested class (fields: `velocityRotPerSec`, `appliedVolts`,
+   `statorCurrentAmps`, `supplyCurrentAmps`, `tempCelsius`) and methods `updateInputs`,
+   `setVoltage`, `setVelocity` (all default no-op), as above.
 2. Create `FlywheelIOReal.java` implementing `FlywheelIO` — the constructor takes a CAN
-   ID and builds the `TalonFX` internally; `updateInputs` reads
-   `getVelocity().getValueAsDouble()` etc. into the passed-in inputs object.
+   ID and builds the `TalonFX` internally, applying the same `TalonFXConfiguration` used
+   in Lesson 2; `updateInputs` refreshes and reads its `StatusSignal`s into the
+   passed-in inputs object.
 3. Edit `Flywheel.java` (the subsystem) to accept a `FlywheelIO io` constructor argument
-   instead of building hardware itself, add an `inputs` field, and call
-   `io.updateInputs(inputs)` at the top of `periodic()`.
+   instead of building hardware itself, add a `FlywheelIOInputsAutoLogged inputs` field,
+   and call `io.updateInputs(inputs)` followed by `Logger.processInputs(...)` at the top
+   of `periodic()`.
 4. Update `RobotContainer` to pass `new FlywheelIOReal(Constants.FLYWHEEL_CAN_ID)` into
    the subsystem constructor.
 
@@ -162,26 +186,42 @@ calls `setControl` directly in a `setVelocity` method.
 {`public class FlywheelIOReal implements FlywheelIO {
   private final TalonFX talon;
 
+  private final StatusSignal<AngularVelocity> velocityRotPerSec;
+  private final StatusSignal<Voltage> appliedVolts;
+  private final StatusSignal<Current> statorCurrentAmps;
+  private final StatusSignal<Current> supplyCurrentAmps;
+  private final StatusSignal<Temperature> tempCelsius;
+
   public FlywheelIOReal(int canId) {
     talon = new TalonFX(canId);
-    // configure() with the same TalonFXConfiguration used in Lesson 2 goes here.
+    talon.getConfigurator().apply(new TalonFXConfiguration()); // same config as Lesson 2
+
+    velocityRotPerSec = talon.getVelocity();
+    appliedVolts = talon.getMotorVoltage();
+    statorCurrentAmps = talon.getStatorCurrent();
+    supplyCurrentAmps = talon.getSupplyCurrent();
+    tempCelsius = talon.getDeviceTemp();
   }
 
   @Override
   public void updateInputs(FlywheelIOInputs inputs) {
-    inputs.velocityRadPerSec = talon.getVelocity().getValueAsDouble() * 2 * Math.PI;
-    inputs.appliedVolts = talon.getMotorVoltage().getValueAsDouble();
-    inputs.currentAmps = talon.getStatorCurrent().getValueAsDouble();
+    BaseStatusSignal.refreshAll(
+        velocityRotPerSec, appliedVolts, statorCurrentAmps, supplyCurrentAmps, tempCelsius);
+    inputs.velocityRotPerSec = velocityRotPerSec.getValueAsDouble();
+    inputs.appliedVolts = appliedVolts.getValueAsDouble();
+    inputs.statorCurrentAmps = statorCurrentAmps.getValueAsDouble();
+    inputs.supplyCurrentAmps = supplyCurrentAmps.getValueAsDouble();
+    inputs.tempCelsius = tempCelsius.getValueAsDouble();
   }
 
   @Override
-  public void setVoltage(double volts) {
-    talon.setControl(new VoltageOut(volts));
+  public void setVoltage(double voltage) {
+    talon.setControl(new VoltageOut(voltage));
   }
 
   @Override
-  public void setVelocity(double velocityRadPerSec) {
-    talon.setControl(new MotionMagicVelocityVoltage(velocityRadPerSec / (2 * Math.PI)));
+  public void setVelocity(double velocityRotPerSec) {
+    talon.setControl(new VelocityVoltage(velocityRotPerSec));
   }
 }`}
 </CodeBlock>
@@ -192,8 +232,8 @@ Here's the subsystem itself, before and after the refactor:
 {`- public class Flywheel extends SubsystemBase {
 -   private final TalonFX talon = new TalonFX(Constants.FLYWHEEL_CAN_ID);
 - 
--   public void setVelocity(double radPerSec) {
--     talon.setControl(new MotionMagicVelocityVoltage(radPerSec / (2 * Math.PI)));
+-   public void setVelocity(double velocityRotPerSec) {
+-     talon.setControl(new VelocityVoltage(velocityRotPerSec));
 -   }
 - 
 -   @Override
@@ -203,20 +243,21 @@ Here's the subsystem itself, before and after the refactor:
 - }
 + public class Flywheel extends SubsystemBase {
 +   private final FlywheelIO io;
-+   private final FlywheelIOInputs inputs = new FlywheelIOInputs();
++   private final FlywheelIOInputsAutoLogged inputs = new FlywheelIOInputsAutoLogged();
 + 
 +   public Flywheel(FlywheelIO io) {
 +     this.io = io;
 +   }
 + 
-+   public void setVelocity(double radPerSec) {
-+     io.setVelocity(radPerSec);
++   public void setVelocity(double velocityRotPerSec) {
++     io.setVelocity(velocityRotPerSec);
 +   }
 + 
 +   @Override
 +   public void periodic() {
 +     io.updateInputs(inputs);
-+     // all subsequent logic reads inputs.velocityRadPerSec, never the io/talon directly
++     Logger.processInputs("Flywheel", inputs);
++     // all subsequent logic reads inputs.velocityRotPerSec, never the io/talon directly
 +   }
 + }`}
 </CodeBlock>
@@ -315,8 +356,10 @@ today's pattern is exactly what a PathPlannerLib autonomous routine will drive i
 simulation, with no field or physical robot required to iterate on autos.
 
 A common question: **do we have to use AdvantageKit to do this?** No — the
-IO-interface-and-swap pattern is plain Java/WPILib and works standalone; AdvantageKit
-adds optional logging/replay on top of the same shape.
+IO-interface-and-swap pattern itself is plain Java/WPILib and works standalone with a
+plain (non-`@AutoLog`) inputs class; this team uses AdvantageKit's `@AutoLog` on top of
+that same shape to get NetworkTables logging and replay for free, which is why today's
+examples used it throughout.
 
 ## Reference Links
 
@@ -328,5 +371,4 @@ adds optional logging/replay on top of the same shape.
 - [WPILib — Physics Simulation with WPILib](https://docs.wpilib.org/en/stable/docs/software/wpilib-tools/robot-simulation/physics-sim.html) — reference for `FlywheelSim`, `SingleJointedArmSim`, `ElevatorSim`, `DCMotorSim`, `DifferentialDrivetrainSim` used inside `XyzIOSim` implementations.
 - [WPILib — Structuring a Command-Based Robot Project](https://docs.wpilib.org/en/stable/docs/software/commandbased/structuring-command-based-project.html) — the baseline project layout this lesson extends with `subsystems/<name>/` packages containing IO classes.
 - [WPILib — Organizing Command-Based Robot Projects](https://docs.wpilib.org/en/stable/docs/software/commandbased/organizing-command-based.html) — additional guidance on package layout for larger, multi-subsystem projects.
-- [CTRE Phoenix 6 — Introduction to Simulation](https://v6.docs.ctr-electronics.com/en/stable/docs/api-reference/simulation/simulation-intro.html) — `SimState` API for TalonFX-based `XyzIOSim` implementations, if your scaffold uses CTRE hardware.
-- [REV — Simulation Getting Started (REVLib)](https://docs.revrobotics.com/revlib/spark/sim/simulation-getting-started) — SPARK MAX/Flex `Sim` classes and `.iterate()` usage, if your scaffold uses REV hardware.
+- [CTRE Phoenix 6 — Introduction to Simulation](https://v6.docs.ctr-electronics.com/en/stable/docs/api-reference/simulation/simulation-intro.html) — the `TalonFXSimState` API, an alternative to a software `DCMotorSim`/`FlywheelSim` for driving a `TalonFX`-based `XyzIOSim` implementation.
