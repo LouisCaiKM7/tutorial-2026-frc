@@ -174,6 +174,25 @@ MyRobot2026/
   classes you write yourself.
 </Callout>
 
+### Installing the CTRE Phoenix 6 Vendor Library
+
+Right after generation, `vendordeps/` holds only the built-in new-commands library —
+nothing that talks to motor hardware yet. Our team's motor controller of choice, on
+every robot and every lesson in this course, is CTRE's **TalonFX** (Phoenix 6), driven
+over the CAN bus — so before writing any hardware code we install CTRE's vendor library.
+
+Open the command palette, run **WPILib: Manage Vendor Libraries**, choose **Install new
+libraries (online)**, and paste the current Phoenix 6 vendordep URL from CTRE's install
+docs (linked below). A `Phoenix6-frc2026-latest.json` file appears in `vendordeps/`, and
+a Gradle re-sync pulls the library down — give it a moment, same as the initial sync.
+
+<Callout type="tip" title="Why a vendor library at all?">
+  `TalonFX` isn't part of WPILib itself — it's CTRE's own Java API for talking to their
+  motor controller over CAN, distributed as a "vendor library." Every hardware brand
+  that isn't built into WPILib (CTRE, REV, and others) ships one of these; `vendordeps/`
+  is simply where their JSON manifests live so Gradle knows to fetch and link them.
+</Callout>
+
 ## Building a Subsystem + Command Together (Demo)
 
 Here's the concrete goal for the rest of the session: a `DriveSubsystem` wrapping two
@@ -183,14 +202,18 @@ subsystem is what Lesson 2 (closed-loop control) extends — so it's deliberatel
 simple and generic now, not painted into a mechanism-specific corner.
 
 First, `DriveSubsystem extends SubsystemBase`, in `subsystems/DriveSubsystem.java`. It
-uses `PWMSparkMax` motor controllers because they're simulation-friendly — no CAN bus or
-vendor configuration is needed to get something moving in sim today.
+owns two `TalonFX` motor controllers directly — our team's standard motor controller
+from day one. Each `TalonFX` is constructed with a CAN ID and a CAN bus name (`"rio"` for
+the roboRIO's built-in bus); for today, `.set(double)` gives us the same simple
+percent-output control you'd get from any motor controller, CAN or not. Closed-loop
+control requests (`VelocityVoltage`, `PositionVoltage`, and friends) are Lesson 2's
+territory — we're not reaching for those yet.
 
 <CodeBlock language="java" filename="subsystems/DriveSubsystem.java">{`
 package frc.robot.subsystems;
 
+import com.ctre.phoenix6.hardware.TalonFX;
 import edu.wpi.first.math.MathUtil;
-import edu.wpi.first.wpilibj.PWMSparkMax;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
 
 /**
@@ -203,8 +226,8 @@ import edu.wpi.first.wpilibj2.command.SubsystemBase;
  * visible before we reach for that helper.
  */
 public class DriveSubsystem extends SubsystemBase {
-  private final PWMSparkMax leftMotor = new PWMSparkMax(0);
-  private final PWMSparkMax rightMotor = new PWMSparkMax(1);
+  private final TalonFX leftMotor = new TalonFX(10, "rio");
+  private final TalonFX rightMotor = new TalonFX(11, "rio");
 
   public DriveSubsystem() {
     // No decision logic here — just wiring up the hardware.
@@ -220,6 +243,14 @@ public class DriveSubsystem extends SubsystemBase {
   }
 }
 `}</CodeBlock>
+
+<Callout type="warning" title="Misconception: TalonFX needs CAN wiring to run in sim today">
+  You do not need a physical CAN bus, a roboRIO, or even a real TalonFX to see this move
+  today — the WPILib simulator runs Phoenix 6's simulated device model automatically the
+  moment you construct a `TalonFX` and call `.set(...)` in sim, exactly like the built-in
+  WPILib device classes. The CAN ID and bus name matter once real hardware is wired up;
+  they don't block anything in software today.
+</Callout>
 
 Next, `ArcadeDriveCommand extends Command`, in `commands/ArcadeDriveCommand.java`. Its
 constructor takes the `DriveSubsystem` and two `DoubleSupplier`s (forward and rotation),
@@ -382,4 +413,6 @@ follow-up before Lesson 2.
 - [Visual Studio Code Basics and the WPILib Extension](https://docs.wpilib.org/en/stable/docs/software/vscode-overview/vscode-basics.html) — general orientation to the WPILib-flavored VS Code environment.
 - [Creating a Robot Program](https://docs.wpilib.org/en/stable/docs/software/vscode-overview/creating-robot-program.html) — step-by-step for the New Project wizard used live in the demo.
 - [Introduction to Robot Simulation](https://docs.wpilib.org/en/stable/docs/software/wpilib-tools/robot-simulation/introduction.html) — background on what simulation does and doesn't model.
-- [Simulation Specific User Interface Elements](https://docs.wpilib.org/en/stable/docs/software/wpilib-tools/robot-simulation/simulation-gui.html) — reference for the Sim GUI panels (Joysticks tab, PWM outputs) used to verify success.
+- [Simulation Specific User Interface Elements](https://docs.wpilib.org/en/stable/docs/software/wpilib-tools/robot-simulation/simulation-gui.html) — reference for the Sim GUI panels (Joysticks tab, Other Devices) used to verify success.
+- [Phoenix 6 Installation (Vendordep)](https://v6.docs.ctr-electronics.com/en/stable/docs/installation/installation-frc.html) — the CTRE install docs with the current vendordep URL, used in "Installing the CTRE Phoenix 6 Vendor Library" above.
+- [TalonFX (Phoenix 6 Java API)](https://api.ctr-electronics.com/phoenix6/release/java/com/ctre/phoenix6/hardware/TalonFX.html) — API reference for the motor controller class used in `DriveSubsystem`.
