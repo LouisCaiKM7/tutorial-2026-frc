@@ -53,9 +53,32 @@ export const config = {
   /**
    * Optional shared secret required on POST /api/session (the token-issuing
    * endpoint). The Next.js server sends it as `x-orch-key`. Empty = open, which
-   * is acceptable only on a trusted classroom LAN.
+   * is acceptable only on a trusted classroom LAN — on a PUBLIC VPS, SET THIS so
+   * only your Next.js server (app/api/workbench-session) can create sessions.
    */
   apiKey: str("ORCH_API_KEY", ""),
+
+  /**
+   * Allowed CORS origin for the control API (the browser calls status/events from
+   * the Vercel origin). Default "*" (fine for token-in-URL, non-credentialed
+   * requests); set to your exact Vercel origin to lock it down.
+   */
+  allowedOrigin: str("ORCH_ALLOWED_ORIGIN", "*"),
+
+  /**
+   * Per-client rate limit on NEW session creation (POST /api/session), so a public
+   * URL can't be used to spin up unlimited containers on the mentor's VPS. Counted
+   * per source IP (honouring X-Forwarded-For from a trusted front proxy).
+   */
+  sessionRateMax: int("ORCH_SESSION_RATE_MAX", 10),
+  sessionRateWindowMs: int("ORCH_SESSION_RATE_WINDOW_MS", 60 * 1000),
+
+  /**
+   * If true, trust the left-most X-Forwarded-For entry for the client IP. Enable
+   * when the orchestrator sits behind a reverse proxy (Caddy/nginx) — which is the
+   * recommended TLS setup on a VPS.
+   */
+  trustProxy: str("ORCH_TRUST_PROXY", "true") !== "false",
 
   /** Extra host->container env passed to every container (e.g. a build proxy). */
   containerEnv: (() => {

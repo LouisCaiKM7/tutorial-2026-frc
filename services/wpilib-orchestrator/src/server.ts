@@ -25,9 +25,38 @@ import {
 } from "./sessions.js";
 
 function cors(res: ServerResponse): void {
-  res.setHeader("access-control-allow-origin", "*");
+  res.setHeader("access-control-allow-origin", config.allowedOrigin);
+  if (config.allowedOrigin !== "*") res.setHeader("vary", "origin");
   res.setHeader("access-control-allow-headers", "content-type, x-orch-key");
   res.setHeader("access-control-allow-methods", "GET, POST, OPTIONS");
+}
+
+/** Client IP, honouring X-Forwarded-For from a trusted front proxy when enabled. */
+function clientIp(req: IncomingMessage): string {
+  if (config.trustProxy) {
+    const xff = req.headers["x-forwarded-for"];
+    const raw = Array.isArray(xff) ? xff[0] : xff;
+    const first = raw?.split(",")[0]?.trim();
+    if (first) return first;
+  }
+  return req.socket.remoteAddress ?? "unknown";
+}
+
+/** Sliding-window per-IP rate limiter for new session creation. */
+const sessionHits = new Map<string, number[]>();
+function rateLimited(ip: string): boolean {
+  const now = Date.now();
+  const windowStart = now - config.sessionRateWindowMs;
+  const hits = (sessionHits.get(ip) ?? []).filter((t) => t > windowStart);
+  hits.push(now);
+  sessionHits.set(ip, hits);
+  // Opportunistic cleanup so the map doesn't grow unbounded.
+  if (sessionHits.size > 5000) {
+    for (const [k, v] of sessionHits) {
+      if (v.every((t) => t <= windowStart)) sessionHits.delete(k);
+    }
+  }
+  return hits.length > config.sessionRateMax;
 }
 
 function json(res: ServerResponse, status: number, body: unknown): void {
@@ -74,6 +103,11 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
   if (path === "/api/session" && req.method === "POST") {
     if (config.apiKey && req.headers["x-orch-key"] !== config.apiKey) {
       json(res, 401, { error: "invalid or missing x-orch-key" });
+      return true;
+    }
+    if (rateLimited(clientIp(req))) {
+      log.warn("session create rate-limited", { ip: clientIp(req) });
+      json(res, 429, { error: "too many session requests; slow down" });
       return true;
     }
     let parsed: { studentId?: string; lessonId?: string };
