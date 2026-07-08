@@ -48,35 +48,54 @@ integration (streaming, prompt caching, cost estimate), UI/UX spec, and the
 `docs/drafts/ai-assistant.md` + throwaway reference code in
 `docs/drafts/ai-assistant-prototype/`.
 
-### Day-0 Spike Agent — `spike/wpilib-container-day0`
-Validates the single riskiest assumption behind the WPILib-embed agent's recommendation
+### Day-0 Spike Agent — `spike/wpilib-container-day0` (done)
+Validated the single riskiest assumption behind the WPILib-embed agent's recommendation
 (does the WPILib extension's project wizard actually work inside `code-server`; is
-`HALSimWS` reachable) before the orchestrator/container-fleet gets built. Gates the
-WPILib-embed coding agent below. Output: `docs/drafts/day0-spike-results.md` +
-`infra/wpilib-spike/`.
+`HALSimWS` reachable) before the orchestrator/container-fleet got built. Verdict: viable,
+with one significant caveat — the Open VSX-published extension is stale (v2021.3.1) and
+its generated projects are permanently unbuildable, so the 5 production lesson templates
+had to be hand-authored against a current GradleRIO baseline instead of sourced from the
+extension's wizard. Output: `docs/drafts/day0-spike-results.md` + `infra/wpilib-spike/`.
 
-### General Coding Agent — `feat/scaffold` (not yet started)
-Scaffolds the actual Next.js app per `ARCHITECTURE.md`: package setup, folder structure,
-base layout/theme, shared UI primitives, the `WorkspaceSnapshot` store, and stub
+### General Coding Agent — `feat/scaffold` (done)
+Scaffolded the Next.js app per `ARCHITECTURE.md`: package setup, folder structure, base
+layout/theme, shared UI primitives, the `WorkspaceSnapshot` store, and stub
 `WpilibWorkbench`/`AiAssistantPanel` components matching the contracts in
-`ARCHITECTURE.md` §4/§5 so the five lesson-coding agents and the two embed-implementation
-agents have something real to build against. Everything downstream is blocked on this.
+`ARCHITECTURE.md` §4/§5.
 
-### Lesson Coding Agents ×5 — `feat/lesson-{1..5}` (not yet started)
-One per lesson. Ports `docs/drafts/lessons/lesson-N.md` into `content/lessons/0N-.../`
-(`lecture.mdx`, `practice.mdx`, `meta.ts` including `SectionAiContext` data), following
-the shared MDX component set from the scaffold. Runs in parallel across all 5 once the
-scaffold lands.
+### Lesson Coding Agents ×5 — `feat/lesson-{1..5}` (done)
+One per lesson. Ported `docs/drafts/lessons/lesson-N.md` into `content/lessons/0N-.../`
+(`lecture.mdx`, `practice.mdx`, `meta.ts` including `SectionAiContext` data). Lesson 2's
+agent caught the Lesson 1 (PWM) vs. Lesson 2 (assumed CAN) inconsistency on its own resumed
+run (see Course Coordinator entry above).
 
-### WPILib Embed Coding Agent — `feat/wpilib-embed` (not yet started, blocked on Day-0 spike)
-Builds the real orchestrator service (`services/wpilib-orchestrator/`), the container
-image, and the real `WpilibWorkbench` implementation against `ARCHITECTURE.md` §4. Does
-not start until the Day-0 spike returns viable/viable-with-caveats.
+### Lesson TalonFX-only rewrite Agents ×3 — `fix/lesson-{1,2,3}-talonfx-only` (done)
+Follow-up correction after the mentor specified the curriculum must exclusively use CTRE
+TalonFX (Phoenix 6), matching the team's actual code conventions — no PWM controllers, no
+REV/SparkMax anywhere. Lessons 1-3 originally taught PWM (L1) and/or a parallel REV track
+(L2, L3) for vendor-neutral pedagogy; each agent rewrote its lesson's `lecture.mdx`/
+`practice.mdx`/`meta.ts`/diagrams to TalonFX-only, with Lesson 3 additionally aligned to
+the exact AdvantageKit `@AutoLog` IO conventions used in the real container templates.
+Lessons 4-5 already only used generic/CTRE-neutral content and needed no changes.
 
-### AI Assistant Coding Agent — `feat/ai-assistant` (not yet started)
-Builds the real `/api/assistant` route handler and `AiAssistantPanel` against
+### WPILib Embed Coding Agent — `feat/wpilib-embed` (done)
+Built the real orchestrator service (`services/wpilib-orchestrator/`), the production
+container image (`infra/wpilib-container/`, 5 lesson templates in team 6941's TalonFX +
+AdvantageKit house style, warmed Gradle/`simulateJava` caches), and the real
+`WpilibWorkbench` implementation against `ARCHITECTURE.md` §4. Mid-task, the deployment
+model changed (public Vercel site + orchestrator on the mentor's own VPS, not a classroom
+LAN, sized for 10+ concurrent students) — the agent adjusted the orchestrator's auth/CORS/
+rate-limiting and made the orchestrator URL configurable accordingly, and proactively
+merged in the concurrently-developed AI-assistant BYOK branch to avoid a conflict.
+
+### AI Assistant Coding Agent — `feat/ai-assistant` (done)
+Built the real `/api/assistant` route handler and `AiAssistantPanel` against
 `ARCHITECTURE.md` §5, replacing the throwaway prototype in
-`docs/drafts/ai-assistant-prototype/`.
+`docs/drafts/ai-assistant-prototype/`. Follow-up (`feat/ai-assistant-byok`, done by the
+main agent directly): switched from a single mentor-paid `ANTHROPIC_API_KEY` to a
+bring-your-own-key model once the site became a public Vercel deployment — each student
+supplies their own key via the panel's settings, sent per-request, stored only in their
+own browser; the server env var remains as an optional same-origin fallback.
 
 ## Git workflow (every agent follows this)
 
@@ -96,7 +115,12 @@ Builds the real `/api/assistant` route handler and `AiAssistantPanel` against
 
 ## Current state
 
-See the project task list (or ask the main agent) for live status. As of the last
-synthesis pass: all four Phase 1 design agents are done and merged to `main`; the Day-0
-spike is running; Phase 2 (scaffold) and Phase 3 (per-feature coding agents) have not
-started.
+All phases complete and merged to `main`: Phase 1 design docs, Phase 2 scaffold, Phase 3
+(5 lesson pages, AI assistant, WPILib container-embed system), the Day-0 spike, the public/
+Vercel deployment pivot (BYOK assistant + VPS-hosted orchestrator), and the TalonFX-only
+curriculum correction. `npm run build` and `tsc --noEmit` pass clean on the full tree.
+
+Remaining before a live class (not code — operational): provision the mentor's VPS, set
+`ORCH_API_KEY`/`WPILIB_ORCHESTRATOR_API_KEY` and point Vercel's env vars at it (see
+`services/wpilib-orchestrator/README.md`'s pre-class checklist), and run one real dry run —
+no multi-container load test has been run against a real VPS in this environment.
