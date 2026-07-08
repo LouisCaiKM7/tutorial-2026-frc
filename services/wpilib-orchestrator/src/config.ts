@@ -35,16 +35,31 @@ export const config = {
 
   /**
    * How long (ms) a session may sit with no proxied traffic before its container
-   * is stopped/removed to reclaim host resources.
+   * is stopped/removed to reclaim host resources. Tuned for a class-sized fleet on
+   * one VPS (15 min): reclaims a student who wandered off without yanking one who's
+   * mid-thought. Lower it if the VPS is tight and slots are contended.
    */
-  idleTimeoutMs: int("ORCH_IDLE_TIMEOUT_MS", 20 * 60 * 1000),
+  idleTimeoutMs: int("ORCH_IDLE_TIMEOUT_MS", 15 * 60 * 1000),
   /** How often (ms) the idle sweeper runs. */
   sweepIntervalMs: int("ORCH_SWEEP_INTERVAL_MS", 60 * 1000),
   /** Issued-token lifetime (ms). A token past this age can't open a new proxy. */
   tokenTtlMs: int("ORCH_TOKEN_TTL_MS", 8 * 60 * 60 * 1000),
 
-  /** Max concurrent running containers; further requests are queued. */
-  maxContainers: int("ORCH_MAX_CONTAINERS", 30),
+  /**
+   * Max concurrent running containers; further requests are QUEUED (status stays
+   * "queued", the sweeper promotes them as slots free). Default 16 targets the
+   * expected ~10-15 concurrent students with a little headroom — but the real
+   * ceiling is the VPS's RAM (see README "VPS sizing"). Raise/lower to fit.
+   */
+  maxContainers: int("ORCH_MAX_CONTAINERS", 16),
+
+  /**
+   * Per-container resource limits passed to `docker run` so one runaway Gradle
+   * build/sim can't starve the other students on a shared VPS. Empty = no limit.
+   * Defaults sized for a peak build/sim JVM (~1.5-2 GB, bursty ~1 vCPU).
+   */
+  containerMemory: str("ORCH_CONTAINER_MEMORY", "2g"),
+  containerCpus: str("ORCH_CONTAINER_CPUS", "1.5"),
   /** Max ms to wait for code-server to answer on 8080 before -> "error". */
   readyTimeoutMs: int("ORCH_READY_TIMEOUT_MS", 90 * 1000),
   /** Poll interval (ms) while waiting for code-server readiness. */

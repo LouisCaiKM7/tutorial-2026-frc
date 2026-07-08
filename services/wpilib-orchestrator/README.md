@@ -44,8 +44,10 @@ on `ORCH_PORT` (default 9800), and sweeps for idle sessions every minute.
 | `ORCH_HOST` | `0.0.0.0` | Bind address. |
 | `ORCH_IMAGE` | `wpilib-lesson:latest` | Container image to run per session. |
 | `ORCH_DOCKER_BIN` | `docker` | Docker CLI path. |
-| `ORCH_MAX_CONTAINERS` | `30` | Global concurrency cap; excess sessions stay `queued`. |
-| `ORCH_IDLE_TIMEOUT_MS` | `1200000` (20 min) | Idle time before a container is reclaimed. |
+| `ORCH_MAX_CONTAINERS` | `16` | Global concurrency cap (targets ~10-15 students + headroom); excess sessions stay `queued`. |
+| `ORCH_CONTAINER_MEMORY` | `2g` | Per-container memory limit (`docker run --memory`). Empty = no limit. |
+| `ORCH_CONTAINER_CPUS` | `1.5` | Per-container CPU limit (`docker run --cpus`). Empty = no limit. |
+| `ORCH_IDLE_TIMEOUT_MS` | `900000` (15 min) | Idle time before a container is reclaimed. |
 | `ORCH_READY_TIMEOUT_MS` | `90000` | Max wait for code-server to answer before `error`. |
 | `ORCH_TOKEN_TTL_MS` | `28800000` (8 h) | Token lifetime. |
 | `ORCH_API_KEY` | *(empty)* | If set, `POST /api/session` requires header `x-orch-key`. **Set this on a public VPS.** |
@@ -119,6 +121,37 @@ public internet.
 > Classroom-LAN variant (ARCHITECTURE.md §9's original assumption): the same binary also runs on
 > a machine physically in the room; point `NEXT_PUBLIC_WPILIB_ORCHESTRATOR_URL` at its LAN IP. TLS
 > is only mandatory when the *site* is served over HTTPS (which Vercel always is).
+
+## VPS sizing (target: ~10-15 concurrent students on one host)
+
+Each active session is a container running `code-server` **plus**, when the student clicks
+Simulate/Build, a Gradle + WPILib JVM. Rough per-container budget (dependency cache is already
+baked into the image, so there are no downloads at runtime):
+
+| State | RAM | CPU |
+|---|---|---|
+| Editing only (code-server idle) | ~0.4-0.7 GB | near 0 |
+| Peak build / `simulateJava` | ~1.5-2 GB | ~1 vCPU (bursty) |
+
+Builds/sims are **staggered**, not simultaneous, so you size for "most editing, several building
+at once," not "all 15 building at the exact same second." Practical targets:
+
+| Concurrent students | Suggested VPS | `ORCH_MAX_CONTAINERS` |
+|---|---|---|
+| ~10 | 16 GB RAM / 6-8 vCPU | 12 |
+| ~15 | 24-32 GB RAM / 8 vCPU | 16 (default) |
+| 20+ | 32-48 GB RAM / 12+ vCPU | 24 |
+
+The defaults (`ORCH_MAX_CONTAINERS=16`, `--memory 2g`, `--cpus 1.5`) fit a ~24-32 GB VPS for a
+15-student class. The **cap is a hard guard**: at the limit new students get status `queued`
+(the `WpilibWorkbench` shows "waiting for a free slot…") and are promoted automatically as the
+idle sweeper (every 60 s) reclaims sessions idle > `ORCH_IDLE_TIMEOUT_MS` (15 min). On a tight
+VPS, lower the idle timeout (faster slot recycling) before raising the cap (which risks OOM).
+
+Set `ORCH_MAX_CONTAINERS` to roughly `usable_RAM_GB / 2` and keep the per-container `--memory`
+limit on, so a single runaway Gradle build is killed rather than dragging the whole class down.
+These are planning estimates from the per-container footprint, not a load test — do one dry run
+at the real student count before class.
 
 ## Pre-class checklist
 

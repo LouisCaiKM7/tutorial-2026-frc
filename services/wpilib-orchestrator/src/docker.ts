@@ -52,6 +52,10 @@ export async function startContainer(opts: {
     envArgs.push("-e", `${k}=${v}`);
   }
 
+  const limitArgs: string[] = [];
+  if (config.containerMemory) limitArgs.push("--memory", config.containerMemory);
+  if (config.containerCpus) limitArgs.push("--cpus", config.containerCpus);
+
   const args = [
     "run",
     "-d",
@@ -62,6 +66,7 @@ export async function startContainer(opts: {
     `${MANAGED_LABEL}=1`,
     "-l",
     `wpilib.session=${opts.sessionKey}`,
+    ...limitArgs,
     ...envArgs,
     // Bind to localhost only — the proxy runs on this same host.
     "-p",
