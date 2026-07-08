@@ -1,0 +1,20 @@
+{
+  "// LOAD-BEARING": "Do not remove security.workspace.trust.enabled. The Day-0 spike (docs/drafts/day0-spike-results.md section 2) found that with Workspace Trust ON, code-server silently drops most WPILib-contributed commands from the Command Palette with no error — a very confusing live-class failure mode. Students never choose which folder to open here (we control it), so disabling trust is appropriate.",
+  "security.workspace.trust.enabled": false,
+  "security.workspace.trust.startupPrompt": "never",
+  "security.workspace.trust.banner": "never",
+
+  "telemetry.telemetryLevel": "off",
+  "workbench.startupEditor": "readme",
+  "workbench.colorTheme": "Default Dark Modern",
+  "editor.minimap.enabled": false,
+  "editor.fontSize": 14,
+  "terminal.integrated.fontSize": 13,
+
+  "java.configuration.updateBuildConfiguration": "automatic",
+  "java.server.launchMode": "Standard",
+
+  "extensions.autoCheckUpdates": false,
+  "extensions.autoUpdate": false,
+  "update.mode": "none"
+}

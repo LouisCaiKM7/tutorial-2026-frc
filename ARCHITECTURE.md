@@ -95,13 +95,14 @@ Java-only (no C++ track) — this sidesteps the one confirmed landmine: the Micr
 C/C++ extension's license lockdown against non-Microsoft VS Code builds, which does not
 apply to the Java tooling used here (verified in `docs/drafts/wpilib-embed.md` §4).
 
-**Gating requirement — do not start building the orchestrator/image before this passes:**
-the Day-0 spike (`docs/drafts/wpilib-embed.md` §6.1 / tracked as project task "Day-0
-spike") must confirm the WPILib extension's project-creation wizard actually renders and
-works inside `code-server`, and that `HALSimWS` is reachable from outside the container.
-If the spike comes back "not viable" or "viable with material caveats," this section must
-be revisited (the fallback in the draft doc — local install + in-page guide — remains the
-documented Plan B) before Phase 3 coding on this feature proceeds.
+**Day-0 spike: resolved, viable with a caveat** (`docs/drafts/day0-spike-results.md`).
+Every risky runtime mechanism (webview project wizard inside `code-server`, `HALSimWS`
+reachable externally) is confirmed working. The caveat: the Open VSX-published WPILib
+extension is stale (v2021.3.1) and its generated projects are permanently unbuildable, so
+the 5 production lesson templates are hand-authored against a current, pinned GradleRIO
+baseline (`infra/wpilib-container/template-base/`) rather than sourced from the
+extension's wizard output — the extension is kept purely as an editing/scaffolding
+convenience for students, per the spike's recommendation.
 
 ### `<WpilibWorkbench />` contract
 

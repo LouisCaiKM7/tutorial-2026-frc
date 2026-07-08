@@ -5,9 +5,10 @@ with WPILib, built for live, mentor-led 2-3 hour classes. Each lesson pairs lect
 content with hands-on practice in a real, embedded WPILib development environment, plus
 an AI teaching assistant students can ask for help without derailing the class.
 
-**Status: content and AI assistant complete and merged; WPILib container-embed system in
-progress.** See `ARCHITECTURE.md` for the full technical design and `AGENTS.md` for how
-this project is being built (a team of Claude agents coordinated against a shared plan).
+**Status: all core pieces built and merged** — lesson content, the AI assistant, and the
+WPILib container-embed system (orchestrator + production container image + real
+`WpilibWorkbench`). See `ARCHITECTURE.md` for the full technical design and `AGENTS.md` for
+how this project is being built (a team of Claude agents coordinated against a shared plan).
 
 The site is deployed **publicly on Vercel** — anyone with the URL can read the lesson
 content and use the AI assistant (with their own Anthropic API key, see below). The
