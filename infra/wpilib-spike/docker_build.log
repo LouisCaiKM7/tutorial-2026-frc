@@ -1,0 +1,267 @@
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 2.41kB 0.0s done
+#1 DONE 0.1s
+
+#2 [internal] load metadata for docker.io/library/eclipse-temurin:17-jdk-jammy
+#2 DONE 9.9s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.1s
+
+#4 [1/6] FROM docker.io/library/eclipse-temurin:17-jdk-jammy@sha256:723151f3fc88ca2060153ee08ab8dbbea7983d6ed6f2622fe440acf178737c94
+#4 resolve docker.io/library/eclipse-temurin:17-jdk-jammy@sha256:723151f3fc88ca2060153ee08ab8dbbea7983d6ed6f2622fe440acf178737c94 0.1s done
+#4 DONE 0.4s
+
+#4 [1/6] FROM docker.io/library/eclipse-temurin:17-jdk-jammy@sha256:723151f3fc88ca2060153ee08ab8dbbea7983d6ed6f2622fe440acf178737c94
+#4 sha256:c7b65c760a06744e5f9c0029581a2b4d007bc335fe44a191ffc7094dd0935567 0B / 2.28kB 0.2s
+#4 sha256:e98ef54ce62352e0ba5df8dcf4e8d7ad304595e33b485442220eccfeb2598b60 0B / 161B 0.2s
+#4 sha256:94bebe0b6e8deb8676fbd24e226e855153250abd0942c48002017d6dc5fa60a9 0B / 145.91MB 0.2s
+#4 sha256:f52ce071e38ba5c4d8c35a34c11cc1d3123a4c918b829aa8abbf2e077fea1336 0B / 20.66MB 0.2s
+#4 sha256:c7b65c760a06744e5f9c0029581a2b4d007bc335fe44a191ffc7094dd0935567 2.28kB / 2.28kB 1.8s done
+#4 sha256:d6834b4a794c03efa2c998853e64969fa8851b11b2ade63292268872a37759d0 0B / 29.74MB 0.2s
+#4 sha256:e98ef54ce62352e0ba5df8dcf4e8d7ad304595e33b485442220eccfeb2598b60 161B / 161B 2.7s done
+#4 sha256:f52ce071e38ba5c4d8c35a34c11cc1d3123a4c918b829aa8abbf2e077fea1336 1.05MB / 20.66MB 3.5s
+#4 sha256:f52ce071e38ba5c4d8c35a34c11cc1d3123a4c918b829aa8abbf2e077fea1336 2.10MB / 20.66MB 3.6s
+#4 sha256:f52ce071e38ba5c4d8c35a34c11cc1d3123a4c918b829aa8abbf2e077fea1336 3.15MB / 20.66MB 4.1s
+#4 sha256:f52ce071e38ba5c4d8c35a34c11cc1d3123a4c918b829aa8abbf2e077fea1336 4.19MB / 20.66MB 4.2s
+#4 sha256:f52ce071e38ba5c4d8c35a34c11cc1d3123a4c918b829aa8abbf2e077fea1336 6.29MB / 20.66MB 4.4s
+#4 sha256:f52ce071e38ba5c4d8c35a34c11cc1d3123a4c918b829aa8abbf2e077fea1336 7.34MB / 20.66MB 4.5s
+#4 sha256:94bebe0b6e8deb8676fbd24e226e855153250abd0942c48002017d6dc5fa60a9 1.05MB / 145.91MB 5.3s
+#4 sha256:f52ce071e38ba5c4d8c35a34c11cc1d3123a4c918b829aa8abbf2e077fea1336 10.49MB / 20.66MB 5.3s
+#4 sha256:f52ce071e38ba5c4d8c35a34c11cc1d3123a4c918b829aa8abbf2e077fea1336 12.58MB / 20.66MB 5.4s
+#4 sha256:f52ce071e38ba5c4d8c35a34c11cc1d3123a4c918b829aa8abbf2e077fea1336 16.78MB / 20.66MB 6.2s
+#4 sha256:f52ce071e38ba5c4d8c35a34c11cc1d3123a4c918b829aa8abbf2e077fea1336 17.83MB / 20.66MB 6.8s
+#4 sha256:f52ce071e38ba5c4d8c35a34c11cc1d3123a4c918b829aa8abbf2e077fea1336 18.87MB / 20.66MB 6.9s
+#4 sha256:d6834b4a794c03efa2c998853e64969fa8851b11b2ade63292268872a37759d0 0B / 29.74MB 5.3s
+#4 sha256:f52ce071e38ba5c4d8c35a34c11cc1d3123a4c918b829aa8abbf2e077fea1336 20.66MB / 20.66MB 7.0s done
+#4 sha256:d6834b4a794c03efa2c998853e64969fa8851b11b2ade63292268872a37759d0 2.10MB / 29.74MB 6.9s
+#4 sha256:94bebe0b6e8deb8676fbd24e226e855153250abd0942c48002017d6dc5fa60a9 8.39MB / 145.91MB 10.4s
+#4 sha256:d6834b4a794c03efa2c998853e64969fa8851b11b2ade63292268872a37759d0 4.19MB / 29.74MB 9.5s
+#4 sha256:d6834b4a794c03efa2c998853e64969fa8851b11b2ade63292268872a37759d0 6.29MB / 29.74MB 11.4s
+#4 sha256:94bebe0b6e8deb8676fbd24e226e855153250abd0942c48002017d6dc5fa60a9 15.73MB / 145.91MB 13.2s
+#4 sha256:d6834b4a794c03efa2c998853e64969fa8851b11b2ade63292268872a37759d0 8.39MB / 29.74MB 12.9s
+#4 sha256:94bebe0b6e8deb8676fbd24e226e855153250abd0942c48002017d6dc5fa60a9 23.07MB / 145.91MB 15.3s
+#4 sha256:d6834b4a794c03efa2c998853e64969fa8851b11b2ade63292268872a37759d0 10.49MB / 29.74MB 14.4s
+#4 sha256:d6834b4a794c03efa2c998853e64969fa8851b11b2ade63292268872a37759d0 12.58MB / 29.74MB 15.6s
+#4 sha256:94bebe0b6e8deb8676fbd24e226e855153250abd0942c48002017d6dc5fa60a9 31.46MB / 145.91MB 17.4s
+#4 sha256:d6834b4a794c03efa2c998853e64969fa8851b11b2ade63292268872a37759d0 14.68MB / 29.74MB 16.7s
+#4 sha256:d6834b4a794c03efa2c998853e64969fa8851b11b2ade63292268872a37759d0 16.78MB / 29.74MB 17.7s
+#4 sha256:94bebe0b6e8deb8676fbd24e226e855153250abd0942c48002017d6dc5fa60a9 38.80MB / 145.91MB 20.1s
+#4 sha256:d6834b4a794c03efa2c998853e64969fa8851b11b2ade63292268872a37759d0 18.87MB / 29.74MB 18.8s
+#4 sha256:94bebe0b6e8deb8676fbd24e226e855153250abd0942c48002017d6dc5fa60a9 46.14MB / 145.91MB 21.8s
+#4 sha256:d6834b4a794c03efa2c998853e64969fa8851b11b2ade63292268872a37759d0 20.97MB / 29.74MB 20.3s
+#4 sha256:d6834b4a794c03efa2c998853e64969fa8851b11b2ade63292268872a37759d0 23.07MB / 29.74MB 21.2s
+#4 sha256:94bebe0b6e8deb8676fbd24e226e855153250abd0942c48002017d6dc5fa60a9 53.48MB / 145.91MB 23.3s
+#4 sha256:d6834b4a794c03efa2c998853e64969fa8851b11b2ade63292268872a37759d0 25.17MB / 29.74MB 22.1s
+#4 sha256:d6834b4a794c03efa2c998853e64969fa8851b11b2ade63292268872a37759d0 27.26MB / 29.74MB 22.8s
+#4 sha256:94bebe0b6e8deb8676fbd24e226e855153250abd0942c48002017d6dc5fa60a9 62.91MB / 145.91MB 25.1s
+#4 sha256:d6834b4a794c03efa2c998853e64969fa8851b11b2ade63292268872a37759d0 29.36MB / 29.74MB 23.6s
+#4 sha256:d6834b4a794c03efa2c998853e64969fa8851b11b2ade63292268872a37759d0 29.74MB / 29.74MB 23.6s done
+#4 extracting sha256:d6834b4a794c03efa2c998853e64969fa8851b11b2ade63292268872a37759d0
+#4 sha256:94bebe0b6e8deb8676fbd24e226e855153250abd0942c48002017d6dc5fa60a9 70.25MB / 145.91MB 26.7s
+#4 extracting sha256:d6834b4a794c03efa2c998853e64969fa8851b11b2ade63292268872a37759d0 2.7s done
+#4 sha256:94bebe0b6e8deb8676fbd24e226e855153250abd0942c48002017d6dc5fa60a9 79.69MB / 145.91MB 28.4s
+#4 extracting sha256:f52ce071e38ba5c4d8c35a34c11cc1d3123a4c918b829aa8abbf2e077fea1336
+#4 sha256:94bebe0b6e8deb8676fbd24e226e855153250abd0942c48002017d6dc5fa60a9 87.03MB / 145.91MB 30.3s
+#4 extracting sha256:f52ce071e38ba5c4d8c35a34c11cc1d3123a4c918b829aa8abbf2e077fea1336 2.0s done
+#4 sha256:94bebe0b6e8deb8676fbd24e226e855153250abd0942c48002017d6dc5fa60a9 94.37MB / 145.91MB 31.7s
+#4 sha256:94bebe0b6e8deb8676fbd24e226e855153250abd0942c48002017d6dc5fa60a9 101.71MB / 145.91MB 32.7s
+#4 sha256:94bebe0b6e8deb8676fbd24e226e855153250abd0942c48002017d6dc5fa60a9 111.15MB / 145.91MB 33.9s
+#4 sha256:94bebe0b6e8deb8676fbd24e226e855153250abd0942c48002017d6dc5fa60a9 118.49MB / 145.91MB 35.3s
+#4 sha256:94bebe0b6e8deb8676fbd24e226e855153250abd0942c48002017d6dc5fa60a9 126.88MB / 145.91MB 36.2s
+#4 sha256:94bebe0b6e8deb8676fbd24e226e855153250abd0942c48002017d6dc5fa60a9 134.22MB / 145.91MB 37.2s
+#4 sha256:94bebe0b6e8deb8676fbd24e226e855153250abd0942c48002017d6dc5fa60a9 142.61MB / 145.91MB 38.4s
+#4 sha256:94bebe0b6e8deb8676fbd24e226e855153250abd0942c48002017d6dc5fa60a9 145.91MB / 145.91MB 39.3s done
+#4 extracting sha256:94bebe0b6e8deb8676fbd24e226e855153250abd0942c48002017d6dc5fa60a9
+#4 extracting sha256:94bebe0b6e8deb8676fbd24e226e855153250abd0942c48002017d6dc5fa60a9 2.5s done
+#4 DONE 42.2s
+
+#4 [1/6] FROM docker.io/library/eclipse-temurin:17-jdk-jammy@sha256:723151f3fc88ca2060153ee08ab8dbbea7983d6ed6f2622fe440acf178737c94
+#4 extracting sha256:e98ef54ce62352e0ba5df8dcf4e8d7ad304595e33b485442220eccfeb2598b60 0.1s done
+#4 extracting sha256:c7b65c760a06744e5f9c0029581a2b4d007bc335fe44a191ffc7094dd0935567 0.1s done
+#4 DONE 42.3s
+
+#5 [2/6] RUN apt-get update && apt-get install -y --no-install-recommends         curl git unzip ca-certificates     && rm -rf /var/lib/apt/lists/*
+#5 1.461 Get:1 http://security.ubuntu.com/ubuntu jammy-security InRelease [129 kB]
+#5 1.511 Get:2 http://archive.ubuntu.com/ubuntu jammy InRelease [270 kB]
+#5 3.153 Get:3 http://security.ubuntu.com/ubuntu jammy-security/universe amd64 Packages [1,308 kB]
+#5 3.425 Get:4 http://archive.ubuntu.com/ubuntu jammy-updates InRelease [128 kB]
+#5 4.907 Get:5 http://archive.ubuntu.com/ubuntu jammy-backports InRelease [127 kB]
+#5 6.331 Get:6 http://archive.ubuntu.com/ubuntu jammy/main amd64 Packages [1,792 kB]
+#5 8.578 Get:7 http://security.ubuntu.com/ubuntu jammy-security/main amd64 Packages [4,083 kB]
+#5 24.90 Get:8 http://security.ubuntu.com/ubuntu jammy-security/restricted amd64 Packages [7,332 kB]
+#5 42.54 Ign:6 http://archive.ubuntu.com/ubuntu jammy/main amd64 Packages
+#5 44.37 Get:9 http://archive.ubuntu.com/ubuntu jammy/multiverse amd64 Packages [266 kB]
+#5 55.80 Get:10 http://security.ubuntu.com/ubuntu jammy-security/multiverse amd64 Packages [77.8 kB]
+#5 56.88 Get:11 http://archive.ubuntu.com/ubuntu jammy/restricted amd64 Packages [164 kB]
+#5 59.12 Get:12 http://archive.ubuntu.com/ubuntu jammy/universe amd64 Packages [17.5 MB]
+#5 128.6 Get:13 http://archive.ubuntu.com/ubuntu jammy-updates/universe amd64 Packages [1,613 kB]
+#5 135.2 Get:14 http://archive.ubuntu.com/ubuntu jammy-updates/restricted amd64 Packages [7,600 kB]
+#5 163.2 Ign:14 http://archive.ubuntu.com/ubuntu jammy-updates/restricted amd64 Packages
+#5 164.1 Get:15 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 Packages [4,416 kB]
+#5 181.4 Get:16 http://archive.ubuntu.com/ubuntu jammy-updates/multiverse amd64 Packages [86.4 kB]
+#5 182.7 Get:17 http://archive.ubuntu.com/ubuntu jammy-backports/main amd64 Packages [82.8 kB]
+#5 183.9 Get:18 http://archive.ubuntu.com/ubuntu jammy-backports/universe amd64 Packages [35.6 kB]
+#5 185.0 Get:6 http://archive.ubuntu.com/ubuntu jammy/main amd64 Packages [1,792 kB]
+#5 186.3 Get:14 http://archive.ubuntu.com/ubuntu jammy-updates/restricted amd64 Packages [7,600 kB]
+#5 187.4 Fetched 37.8 MB in 3min 7s (202 kB/s)
+#5 187.4 Reading package lists...
+#5 189.6 Reading package lists...
+#5 191.5 Building dependency tree...
+#5 191.9 Reading state information...
+#5 192.3 ca-certificates is already the newest version (20260601~22.04.1).
+#5 192.3 curl is already the newest version (7.81.0-1ubuntu1.25).
+#5 192.3 The following additional packages will be installed:
+#5 192.3   git-man libcurl3-gnutls liberror-perl libgdbm-compat4 libgdbm6 libperl5.34
+#5 192.3   perl perl-modules-5.34
+#5 192.3 Suggested packages:
+#5 192.3   gettext-base git-daemon-run | git-daemon-sysvinit git-doc git-email git-gui
+#5 192.3   gitk gitweb git-cvs git-mediawiki git-svn gdbm-l10n perl-doc
+#5 192.3   libterm-readline-gnu-perl | libterm-readline-perl-perl make
+#5 192.3   libtap-harness-archive-perl zip
+#5 192.3 Recommended packages:
+#5 192.3   patch less ssh-client netbase
+#5 192.4 The following NEW packages will be installed:
+#5 192.4   git git-man libcurl3-gnutls liberror-perl libgdbm-compat4 libgdbm6
+#5 192.4   libperl5.34 perl perl-modules-5.34 unzip
+#5 193.3 0 upgraded, 10 newly installed, 0 to remove and 8 not upgraded.
+#5 193.3 Need to get 12.7 MB of archives.
+#5 193.3 After this operation, 70.3 MB of additional disk space will be used.
+#5 193.3 Get:1 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 perl-modules-5.34 all 5.34.0-3ubuntu1.7 [2,977 kB]
+#5 205.1 Get:2 http://archive.ubuntu.com/ubuntu jammy/main amd64 libgdbm6 amd64 1.23-1 [33.9 kB]
+#5 206.2 Get:3 http://archive.ubuntu.com/ubuntu jammy/main amd64 libgdbm-compat4 amd64 1.23-1 [6,606 B]
+#5 207.1 Get:4 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libperl5.34 amd64 5.34.0-3ubuntu1.7 [4,817 kB]
+#5 254.2 Ign:4 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libperl5.34 amd64 5.34.0-3ubuntu1.7
+#5 255.1 Get:5 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 perl amd64 5.34.0-3ubuntu1.7 [232 kB]
+#5 256.7 Get:6 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libcurl3-gnutls amd64 7.81.0-1ubuntu1.25 [284 kB]
+#5 258.4 Get:7 http://archive.ubuntu.com/ubuntu jammy/main amd64 liberror-perl all 0.17029-1 [26.5 kB]
+#5 259.4 Get:8 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 git-man all 1:2.34.1-1ubuntu1.17 [954 kB]
+#5 263.5 Get:9 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 git amd64 1:2.34.1-1ubuntu1.17 [3,174 kB]
+#5 276.1 Get:10 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 unzip amd64 6.0-26ubuntu3.2 [175 kB]
+#5 276.8 Ign:10 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 unzip amd64 6.0-26ubuntu3.2
+#5 277.7 Get:4 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libperl5.34 amd64 5.34.0-3ubuntu1.7 [4,817 kB]
+#5 280.5 Get:10 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 unzip amd64 6.0-26ubuntu3.2 [175 kB]
+#5 281.0 debconf: delaying package configuration, since apt-utils is not installed
+#5 281.1 Fetched 7,909 kB in 1min 28s (89.8 kB/s)
+#5 281.1 Selecting previously unselected package perl-modules-5.34.
+#5 281.1 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 8183 files and directories currently installed.)
+#5 281.2 Preparing to unpack .../0-perl-modules-5.34_5.34.0-3ubuntu1.7_all.deb ...
+#5 281.2 Unpacking perl-modules-5.34 (5.34.0-3ubuntu1.7) ...
+#5 282.2 Selecting previously unselected package libgdbm6:amd64.
+#5 282.2 Preparing to unpack .../1-libgdbm6_1.23-1_amd64.deb ...
+#5 282.2 Unpacking libgdbm6:amd64 (1.23-1) ...
+#5 282.4 Selecting previously unselected package libgdbm-compat4:amd64.
+#5 282.4 Preparing to unpack .../2-libgdbm-compat4_1.23-1_amd64.deb ...
+#5 282.4 Unpacking libgdbm-compat4:amd64 (1.23-1) ...
+#5 282.5 Selecting previously unselected package libperl5.34:amd64.
+#5 282.5 Preparing to unpack .../3-libperl5.34_5.34.0-3ubuntu1.7_amd64.deb ...
+#5 282.5 Unpacking libperl5.34:amd64 (5.34.0-3ubuntu1.7) ...
+#5 283.1 Selecting previously unselected package perl.
+#5 283.1 Preparing to unpack .../4-perl_5.34.0-3ubuntu1.7_amd64.deb ...
+#5 283.1 Unpacking perl (5.34.0-3ubuntu1.7) ...
+#5 283.2 Selecting previously unselected package libcurl3-gnutls:amd64.
+#5 283.2 Preparing to unpack .../5-libcurl3-gnutls_7.81.0-1ubuntu1.25_amd64.deb ...
+#5 283.2 Unpacking libcurl3-gnutls:amd64 (7.81.0-1ubuntu1.25) ...
+#5 283.3 Selecting previously unselected package liberror-perl.
+#5 283.3 Preparing to unpack .../6-liberror-perl_0.17029-1_all.deb ...
+#5 283.4 Unpacking liberror-perl (0.17029-1) ...
+#5 283.4 Selecting previously unselected package git-man.
+#5 283.4 Preparing to unpack .../7-git-man_1%3a2.34.1-1ubuntu1.17_all.deb ...
+#5 283.5 Unpacking git-man (1:2.34.1-1ubuntu1.17) ...
+#5 283.6 Selecting previously unselected package git.
+#5 283.6 Preparing to unpack .../8-git_1%3a2.34.1-1ubuntu1.17_amd64.deb ...
+#5 283.6 Unpacking git (1:2.34.1-1ubuntu1.17) ...
+#5 284.0 Selecting previously unselected package unzip.
+#5 284.0 Preparing to unpack .../9-unzip_6.0-26ubuntu3.2_amd64.deb ...
+#5 284.1 Unpacking unzip (6.0-26ubuntu3.2) ...
+#5 284.2 Setting up unzip (6.0-26ubuntu3.2) ...
+#5 284.2 Setting up libcurl3-gnutls:amd64 (7.81.0-1ubuntu1.25) ...
+#5 284.3 Setting up perl-modules-5.34 (5.34.0-3ubuntu1.7) ...
+#5 284.3 Setting up git-man (1:2.34.1-1ubuntu1.17) ...
+#5 284.3 Setting up libgdbm6:amd64 (1.23-1) ...
+#5 284.4 Setting up libgdbm-compat4:amd64 (1.23-1) ...
+#5 284.4 Setting up libperl5.34:amd64 (5.34.0-3ubuntu1.7) ...
+#5 284.5 Setting up perl (5.34.0-3ubuntu1.7) ...
+#5 284.6 Setting up liberror-perl (0.17029-1) ...
+#5 284.7 Setting up git (1:2.34.1-1ubuntu1.17) ...
+#5 284.7 Processing triggers for libc-bin (2.35-0ubuntu3.13) ...
+#5 DONE 285.3s
+
+#6 [3/6] RUN curl -fsSL https://code-server.dev/install.sh | sh
+#6 4.939 Ubuntu 22.04.5 LTS
+#6 4.954 Installing v4.127.0 of the amd64 deb package from GitHub.
+#6 4.957 
+#6 4.962 + mkdir -p ~/.cache/code-server
+#6 4.973 + curl -#fL -o ~/.cache/code-server/code-server_4.127.0_amd64.deb.incomplete -C - https://github.com/coder/code-server/releases/download/v4.127.0/code-server_4.127.0_amd64.deb
+#6 5.189 #=#=#                                                                         ##O#-#                                                                        ##O=#  #                                                                      #=#=-#  #                                                                     -#O#- #   #                                                                   -=#=#   #   #                                                                 -=O#-#   #   #                                                                                                                                           0.0%                                                                           0.0%                                                                           0.0%                                                                           0.1%                                                                           0.1%                                                                           0.2%                                                                           0.4%                                                                           0.5%                                                                           0.7%                                                                           0.8%                                                                           1.2%                                                                           1.3%#                                                                          1.8%#                                                                          1.9%#                                                                          1.9%#                                                                          2.8%##                                                                         3.0%##                                                                         3.2%##                                                                         3.6%##                                                                         3.7%###                                                                        4.2%###                                                                        4.8%###                                                                        5.2%###                                                                        5.4%####                                                                       5.6%####                                                                       6.5%####                                                                       6.9%#####                                                                      7.4%#####                                                                      7.7%#####                                                                      8.1%######                                                                     8.7%######                                                                     9.2%#######                                                                    9.8%#######                                                                   10.8%########                                                                  11.6%########                                                                  12.2%########                                                                  12.2%########                                                                  12.2%#########                                                                 13.1%##########                                                                14.0%##########                                                                14.8%###########                                                               15.3%###########                                                               15.3%###########                                                               16.1%###########                                                               16.3%############                                                              17.1%#############                                                             18.1%#############                                                             18.6%#############                                                             19.4%##############                                                            20.2%###############                                                           20.9%###############                                                           21.8%################                                                          22.7%################                                                          22.8%################                                                          23.3%#################                                                         24.2%#################                                                         24.2%#################                                                         24.2%#################                                                         24.3%#################                                                         24.3%#################                                                         24.9%##################                                                        25.9%###################                                                       26.6%###################                                                       26.8%###################                                                       27.6%####################                                                      28.5%####################                                                      28.7%#####################                                                     29.2%#####################                                                     30.0%######################                                                    30.9%######################                                                    31.6%#######################                                                   32.4%#######################                                                   33.1%#######################                                                   33.2%#######################                                                   33.2%########################                                                  33.7%########################                                                  34.0%########################                                                  34.0%########################                                                  34.0%########################                                                  34.4%#########################                                                 35.0%##########################                                                36.2%##########################                                                37.2%###########################                                               37.8%###########################                                               38.2%###########################                                               38.7%###########################                                               38.8%############################                                              39.0%############################                                              39.7%############################                                              40.2%#############################                                             41.0%#############################                                             41.0%#############################                                             41.6%##############################                                            41.9%##############################                                            42.3%##############################                                            43.0%###############################                                           43.1%###############################                                           43.4%###############################                                           44.0%################################                                          44.5%################################                                          44.7%################################                                          45.2%#################################                                         46.2%#################################                                         46.7%##################################                                        47.4%##################################                                        48.6%###################################                                       49.4%####################################                                      50.1%####################################                                      51.0%####################################                                      51.3%#####################################                                     52.2%######################################                                    52.9%######################################                                    53.9%######################################                                    53.9%######################################                                    54.0%#######################################                                   55.0%########################################                                  55.8%########################################                                  56.8%#########################################                                 57.4%##########################################                                58.4%##########################################                                59.0%##########################################                                59.5%###########################################                               59.9%###########################################                               60.7%############################################                              61.5%############################################                              62.2%############################################                              62.4%#############################################                             62.8%#############################################                             63.8%##############################################                            64.4%##############################################                            65.0%###############################################                           65.8%###############################################                           66.1%################################################                          67.1%#################################################                         68.1%#################################################                         68.8%##################################################                        69.9%##################################################                        70.4%##################################################                        70.4%###################################################                       71.0%###################################################                       71.9%###################################################                       72.1%###################################################                       72.1%####################################################                      72.7%####################################################                      73.2%####################################################                      73.3%####################################################                      73.3%####################################################                      73.4%####################################################                      73.4%####################################################                      73.4%#####################################################                     74.0%#####################################################                     74.7%#####################################################                     74.8%#####################################################                     74.9%#####################################################                     74.9%#####################################################                     74.9%######################################################                    75.2%######################################################                    75.8%#######################################################                   76.9%#######################################################                   77.6%#######################################################                   77.6%#######################################################                   77.6%#######################################################                   77.7%#######################################################                   77.7%#######################################################                   77.7%#######################################################                   77.7%#######################################################                   77.8%########################################################                  77.8%########################################################                  77.8%########################################################                  77.8%########################################################                  77.8%########################################################                  77.9%########################################################                  78.0%########################################################                  78.0%########################################################                  78.0%########################################################                  78.0%########################################################                  78.1%########################################################                  78.1%########################################################                  78.1%########################################################                  78.2%########################################################                  78.3%########################################################                  78.3%########################################################                  78.3%########################################################                  78.4%########################################################                  78.5%########################################################                  78.6%########################################################                  78.6%########################################################                  78.6%########################################################                  78.7%########################################################                  78.7%########################################################                  78.9%########################################################                  79.2%#########################################################                 79.2%#########################################################                 79.3%#########################################################                 79.3%#########################################################                 79.4%#########################################################                 79.6%#########################################################                 80.0%#########################################################                 80.1%#########################################################                 80.1%#########################################################                 80.3%##########################################################                80.7%##########################################################                80.8%##########################################################                80.9%##########################################################                81.0%##########################################################                81.3%##########################################################                81.4%##########################################################                81.9%###########################################################               82.1%###########################################################               82.2%###########################################################               82.3%###########################################################               82.5%###########################################################               82.7%###########################################################               82.8%###########################################################               83.0%###########################################################               83.1%############################################################              83.7%############################################################              84.1%############################################################              84.2%############################################################              84.5%#############################################################             85.1%#############################################################             85.4%#############################################################             86.1%##############################################################            86.3%##############################################################            87.1%##############################################################            87.1%##############################################################            87.3%###############################################################           88.1%###############################################################           88.5%###############################################################           88.9%################################################################          89.6%################################################################          89.8%################################################################          90.0%#################################################################         90.7%#################################################################         91.1%##################################################################        92.2%##################################################################        92.4%##################################################################        92.7%###################################################################       93.3%###################################################################       93.6%###################################################################       94.1%####################################################################      95.0%####################################################################      95.1%#####################################################################     95.9%#####################################################################     96.0%#####################################################################     96.3%#####################################################################     96.6%######################################################################    97.4%######################################################################    97.6%######################################################################    97.9%######################################################################    98.4%#######################################################################   99.0%#######################################################################   99.3%#######################################################################  100.0%######################################################################## 100.0%
+#6 67.67 + mv ~/.cache/code-server/code-server_4.127.0_amd64.deb.incomplete ~/.cache/code-server/code-server_4.127.0_amd64.deb
+#6 67.68 + dpkg -i ~/.cache/code-server/code-server_4.127.0_amd64.deb
+#6 67.75 Selecting previously unselected package code-server.
+#6 67.77 (Reading database ... 11183 files and directories currently installed.)
+#6 67.77 Preparing to unpack .../code-server_4.127.0_amd64.deb ...
+#6 67.78 Unpacking code-server (4.127.0) ...
+#6 76.66 Setting up code-server (4.127.0) ...
+#6 76.74 
+#6 76.75 deb package has been installed.
+#6 76.75 
+#6 76.75 To have systemd start code-server now and restart on boot:
+#6 76.75   sudo systemctl enable --now code-server@$USER
+#6 76.75 Or, if you don't want/need a background service you can run:
+#6 76.75   code-server
+#6 76.75 
+#6 76.75 Deploy code-server for your team with Coder: https://github.com/coder/coder
+#6 DONE 78.2s
+
+#7 [4/6] RUN code-server --install-extension wpilibsuite.vscode-wpilib     && code-server --install-extension redhat.java     && code-server --install-extension vscjava.vscode-java-debug     && code-server --install-extension vscjava.vscode-gradle
+#7 0.904 [2026-07-07T11:34:36.882Z] info  Wrote default config file to /root/.config/code-server/config.yaml
+#7 1.179 Installing extensions...
+#7 1.652 (node:7) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+#7 1.652 (Use `node --trace-deprecation ...` to show where the warning was created)
+#7 7.598 Installing extension 'wpilibsuite.vscode-wpilib'...
+#7 17.17 Extension 'wpilibsuite.vscode-wpilib' v2021.3.1 was successfully installed.
+#7 17.72 Installing extensions...
+#7 17.93 (node:37) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+#7 17.93 (Use `node --trace-deprecation ...` to show where the warning was created)
+#7 22.35 Installing extension 'redhat.java'...
+#7 69.59 Extension 'redhat.java' v1.55.0 was successfully installed.
+#7 70.16 Installing extensions...
+#7 70.34 (node:67) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+#7 70.34 (Use `node --trace-deprecation ...` to show where the warning was created)
+#7 74.29 Installing extension 'vscjava.vscode-java-debug'...
+#7 81.32 Extension 'vscjava.vscode-java-debug' v0.59.0 was successfully installed.
+#7 81.83 Installing extensions...
+#7 82.03 (node:97) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+#7 82.03 (Use `node --trace-deprecation ...` to show where the warning was created)
+#7 85.94 Installing extension 'vscjava.vscode-gradle'...
+#7 101.3 Extension 'vscjava.vscode-gradle' v3.18.0 was successfully installed.
+#7 DONE 101.7s
+
+#8 [5/6] RUN mkdir -p /root/projects
+#8 DONE 0.4s
+
+#9 [6/6] WORKDIR /root/projects
+#9 DONE 0.1s
+
+#10 exporting to image
+#10 exporting layers
+#10 exporting layers 43.9s done
+#10 exporting manifest sha256:d3d616bbfc2f43ce4f77114a82d2b315857b3ef46f3366449f3b84ab8491e3a4 0.0s done
+#10 exporting config sha256:a1261c04e1cde12ef10bc3f999a4cf93f5eee8efd259914a57962621f29647b6 0.0s done
+#10 exporting attestation manifest sha256:d82787fa0a5a15e8ef7035e80fdff276425eb730bab05ab5611ca03f6aa8b231
+#10 exporting attestation manifest sha256:d82787fa0a5a15e8ef7035e80fdff276425eb730bab05ab5611ca03f6aa8b231 0.1s done
+#10 exporting manifest list sha256:62d3d44c58dbc842642028998dff0b2df9ca2ab3c58adf4545a8c3c58bc34158 0.1s done
+#10 naming to docker.io/library/wpilib-spike:latest
+#10 naming to docker.io/library/wpilib-spike:latest 0.0s done
+#10 unpacking to docker.io/library/wpilib-spike:latest
+#10 unpacking to docker.io/library/wpilib-spike:latest 13.6s done
+#10 DONE 57.8s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/g39muyfay28tspgn66i4oqmti
+
+real	9m38.778s
+user	0m0.199s
+sys	0m0.046s
+BUILD_END:1783424236

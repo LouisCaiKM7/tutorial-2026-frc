@@ -1,0 +1,106 @@
+// --- SPIKE REFERENCE ARTIFACT, NOT PRODUCTION ---
+//
+// This is the hand-authored build.gradle that was proven to build and
+// headlessly simulate successfully in the Day-0 spike (see
+// docs/drafts/day0-spike-results.md, section 4), using:
+//   - GradleRIO 2026.2.1 (current 2026-season release, released Jan 2026)
+//   - Gradle wrapper 8.9
+//   - JDK 17
+//   - No vendordeps (bare TimedRobot skeleton -- add current vendordep JSON
+//     files here for a Command-based project, but make sure they are
+//     current-year, not copied from an old/stale project)
+//
+// It exists because the WPILib VS Code extension published on Open VSX
+// (wpilibsuite.vscode-wpilib@2021.3.1 at spike time) generates a project
+// pinned to Gradle 6.0.1 / GradleRIO 2021.3.1, which is permanently
+// unbuildable today (crashes on JDK 14+, and depends on a Maven Plugin
+// Portal artifact that has since been deleted upstream). DO NOT use the
+// extension's wizard output as the source of the production lesson
+// templates -- use something built on the pattern below instead, verified
+// against a real, current, publicly maintained team repo's build.gradle
+// (e.g. a current-season Team254-style repo) rather than re-derived from
+// memory/guesswork, since the exact GradleRIO DSL surface changes yearly.
+//
+// Two non-obvious fixes baked in here that took real trial-and-error to
+// find during the spike -- keep them when adapting this file:
+//   1. wpi.java.configureExecutableTasks(jar) is REQUIRED for
+//      `./gradlew simulateJava` to find the main class. Omitting it
+//      produces a confusing "No main class specified and classpath is not
+//      an executable jar" error even though the jar's own MANIFEST.MF is
+//      correctly configured.
+//   2. Do NOT add wpi.sim.addGui() in a headless container -- it tries to
+//      open a native ImGui window and needs a display/Xvfb. Use
+//      wpi.sim.addWebsocketsServer().defaultEnabled = true instead (HALSimWS,
+//      port 3300, path /wpilibws, confirmed reachable from outside the
+//      container as a plain WebSocket in this spike).
+
+plugins {
+    id "java"
+    id "edu.wpi.first.GradleRIO" version "2026.2.1"
+}
+
+sourceCompatibility = JavaVersion.VERSION_17
+targetCompatibility = JavaVersion.VERSION_17
+
+def ROBOT_MAIN_CLASS = "frc.robot.Main"
+
+deploy {
+    targets {
+        roborio(getTargetTypeClass("RoboRIO")) {
+            team = frc.getTeamNumber()
+            debug = frc.getDebugOrDefault(false)
+
+            artifacts {
+                frcJava(getArtifactTypeClass("FRCJavaArtifact")) {
+                }
+                frcStaticFileDeploy(getArtifactTypeClass("FileTreeArtifact")) {
+                    files = project.fileTree("src/main/deploy")
+                    directory = "/home/lvuser/deploy"
+                    deleteOldFiles = false
+                }
+            }
+        }
+    }
+}
+
+dependencies {
+    implementation wpi.java.deps.wpilib()
+    implementation wpi.java.vendor.java()
+
+    roborioDebug wpi.java.deps.wpilibJniDebug(wpi.platforms.roborio)
+    roborioRelease wpi.java.deps.wpilibJniRelease(wpi.platforms.roborio)
+
+    nativeDebug wpi.java.deps.wpilibJniDebug(wpi.platforms.desktop)
+    nativeRelease wpi.java.deps.wpilibJniRelease(wpi.platforms.desktop)
+    simulationDebug wpi.sim.enableDebug()
+
+    nativeDebug wpi.java.vendor.jniDebug(wpi.platforms.desktop)
+    nativeRelease wpi.java.vendor.jniRelease(wpi.platforms.desktop)
+    simulationRelease wpi.sim.enableRelease()
+
+    testImplementation "org.junit.jupiter:junit-jupiter:5.10.2"
+    testRuntimeOnly "org.junit.platform:junit-platform-launcher"
+}
+
+test {
+    useJUnitPlatform()
+    systemProperty "junit.jupiter.extensions.autodetection.enabled", "true"
+}
+
+// Enable HALSimWS (WebSocket-based headless simulation), per
+// docs/drafts/wpilib-embed.md. Replaces the desktop ImGui Sim GUI with a
+// plain-JSON WebSocket feed on port 3300, path /wpilibws -- suitable for a
+// container with no display. Confirmed end-to-end in the Day-0 spike.
+wpi.sim.addWebsocketsServer().defaultEnabled = true
+wpi.sim.addDriverstation().defaultEnabled = true
+
+jar {
+    from { configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) } }
+    from sourceSets.main.allSource
+    manifest edu.wpi.first.gradlerio.GradleRIOPlugin.javaManifest(ROBOT_MAIN_CLASS)
+    duplicatesStrategy = DuplicatesStrategy.INCLUDE
+}
+
+// Required for `./gradlew simulateJava` to know the main class -- see note
+// at top of this file.
+wpi.java.configureExecutableTasks(jar)
