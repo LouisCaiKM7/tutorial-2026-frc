@@ -22,8 +22,18 @@ type Listener = () => void;
 const snapshots = new Map<string, WorkspaceSnapshot>();
 const listeners = new Set<Listener>();
 
+// Memoized per lessonId. `emptySnapshot` backs both `getSnapshot` (via getWorkspaceSnapshot,
+// before any real update has landed) and `getServerSnapshot` in useSyncExternalStore below —
+// both require a stable object reference across calls, or React sees a "new" snapshot every
+// render and loops forever ("Maximum update depth exceeded").
+const emptySnapshotCache = new Map<string, WorkspaceSnapshot>();
 function emptySnapshot(lessonId: string): WorkspaceSnapshot {
-  return { lessonId, lastRunState: "idle" };
+  let snapshot = emptySnapshotCache.get(lessonId);
+  if (!snapshot) {
+    snapshot = { lessonId, lastRunState: "idle" };
+    emptySnapshotCache.set(lessonId, snapshot);
+  }
+  return snapshot;
 }
 
 function notify() {

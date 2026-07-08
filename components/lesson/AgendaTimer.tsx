@@ -56,9 +56,19 @@ function formatDuration(ms: number): string {
  * doesn't reset the clock.
  */
 export function AgendaTimer({ lessonId, segments, totalMinutes, className }: AgendaTimerProps) {
-  const [state, setState] = React.useState<TimerState>(() => loadState(lessonId));
-  const [now, setNow] = React.useState(() => Date.now());
+  // Deterministic initial state (no localStorage/Date.now() read) so the very first client
+  // render matches the server-rendered HTML exactly — reading real, possibly-nonzero
+  // persisted state or the wall clock here caused a hydration mismatch (different text on
+  // server vs. first client paint). The real state loads in immediately after mount, below,
+  // which is a normal client-only update React allows to differ from the SSR snapshot.
+  const [state, setState] = React.useState<TimerState>({ startedAt: null, accumulatedMs: 0 });
+  const [now, setNow] = React.useState<number | null>(null);
   const [presenterMode, setPresenterMode] = React.useState(false);
+
+  React.useEffect(() => {
+    setState(loadState(lessonId));
+    setNow(Date.now());
+  }, [lessonId]);
 
   const running = state.startedAt !== null;
 
@@ -68,7 +78,8 @@ export function AgendaTimer({ lessonId, segments, totalMinutes, className }: Age
     return () => window.clearInterval(interval);
   }, [running]);
 
-  const elapsedMs = state.accumulatedMs + (running && state.startedAt ? now - state.startedAt : 0);
+  const elapsedMs =
+    state.accumulatedMs + (running && state.startedAt !== null && now !== null ? now - state.startedAt : 0);
   const elapsedMinutes = elapsedMs / 60_000;
 
   const start = () => {

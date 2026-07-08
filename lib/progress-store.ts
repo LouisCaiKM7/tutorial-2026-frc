@@ -17,25 +17,48 @@ function storageKey(lessonId: string): string {
   return `${STORAGE_PREFIX}${lessonId}`;
 }
 
+// Memoized per lessonId — also used as `getServerSnapshot`, which has the same stable-
+// reference requirement as getSnapshot (see snapshotCache below).
+const emptySnapshotCache = new Map<string, LessonProgress>();
 function emptyProgress(lessonId: string): LessonProgress {
-  return { lessonId, completedItemIds: [], updatedAt: new Date(0).toISOString() };
+  let snapshot = emptySnapshotCache.get(lessonId);
+  if (!snapshot) {
+    snapshot = { lessonId, completedItemIds: [], updatedAt: new Date(0).toISOString() };
+    emptySnapshotCache.set(lessonId, snapshot);
+  }
+  return snapshot;
 }
 
 function isBrowser(): boolean {
   return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
 }
 
+// `getLessonProgress` doubles as `useSyncExternalStore`'s getSnapshot, which requires a
+// stable object reference when nothing has changed (React compares by Object.is) — without
+// this cache every call parsed a fresh object, so React saw a "new" snapshot on every
+// render and looped forever ("Maximum update depth exceeded").
+const snapshotCache = new Map<string, { raw: string | null; snapshot: LessonProgress }>();
+
 export function getLessonProgress(lessonId: string): LessonProgress {
   if (!isBrowser()) return emptyProgress(lessonId);
+
+  const raw = window.localStorage.getItem(storageKey(lessonId));
+  const cached = snapshotCache.get(lessonId);
+  if (cached && cached.raw === raw) return cached.snapshot;
+
+  let snapshot: LessonProgress;
   try {
-    const raw = window.localStorage.getItem(storageKey(lessonId));
-    if (!raw) return emptyProgress(lessonId);
-    const parsed = JSON.parse(raw) as LessonProgress;
-    if (!Array.isArray(parsed.completedItemIds)) return emptyProgress(lessonId);
-    return parsed;
+    if (!raw) {
+      snapshot = emptyProgress(lessonId);
+    } else {
+      const parsed = JSON.parse(raw) as LessonProgress;
+      snapshot = Array.isArray(parsed.completedItemIds) ? parsed : emptyProgress(lessonId);
+    }
   } catch {
-    return emptyProgress(lessonId);
+    snapshot = emptyProgress(lessonId);
   }
+  snapshotCache.set(lessonId, { raw, snapshot });
+  return snapshot;
 }
 
 function writeLessonProgress(progress: LessonProgress): void {
