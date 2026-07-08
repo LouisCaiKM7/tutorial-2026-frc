@@ -44,6 +44,24 @@ proxy.on("error", (err, _req, resOrSocket) => {
   }
 });
 
+/**
+ * The code-server iframe is embedded cross-site (Vercel page -> orchestrator iframe),
+ * so the session cookie must be `SameSite=None; Secure` (plus `Partitioned`/CHIPS for
+ * third-party-cookie phase-out) or the browser won't send it back inside the iframe.
+ * Over plain HTTP (local/LAN dev) fall back to `SameSite=Lax` since `Secure` cookies
+ * aren't stored without TLS. Secure-ness is detected via the TLS-terminating proxy's
+ * X-Forwarded-Proto header (Caddy/nginx), or a direct TLS socket.
+ */
+function cookieHeader(req: IncomingMessage, token: string): string {
+  const xfProto = req.headers["x-forwarded-proto"];
+  const proto = Array.isArray(xfProto) ? xfProto[0] : xfProto;
+  const secure = proto === "https" || (req.socket as { encrypted?: boolean }).encrypted === true;
+  const base = `${COOKIE}=${token}; Path=/; HttpOnly`;
+  return secure
+    ? `${base}; Secure; SameSite=None; Partitioned`
+    : `${base}; SameSite=Lax`;
+}
+
 function parseCookies(header: string | undefined): Record<string, string> {
   const out: Record<string, string> = {};
   if (!header) return out;
@@ -94,7 +112,7 @@ export function handleProxyRequest(req: IncomingMessage, res: ServerResponse): b
       return true;
     }
     res.writeHead(302, {
-      "set-cookie": `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax`,
+      "set-cookie": cookieHeader(req, token),
       location: "/",
     });
     res.end();

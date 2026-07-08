@@ -73,6 +73,11 @@ on `ORCH_PORT` (default 9800), and sweeps for idle sessions every minute.
 > an `HttpOnly` cookie, which sidesteps code-server's finicky sub-path support. Consequence: one
 > browser holds one active workbench container at a time (matches "one lesson open at a time").
 > The HALSimWS token lives in the URL, so telemetry never depends on the cookie.
+>
+> Because the iframe is embedded **cross-site** (Vercel page -> orchestrator iframe), that
+> cookie is sent as `Secure; SameSite=None; Partitioned` — which only works over **HTTPS**.
+> This is another reason the VPS must be TLS-fronted; over plain HTTP the orchestrator falls
+> back to `SameSite=Lax` (fine for same-site local/LAN dev only).
 
 ## Verified end-to-end
 
