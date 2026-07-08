@@ -99,6 +99,7 @@ export function WpilibWorkbench({
   const [expired, setExpired] = React.useState(false);
   const [session, setSession] = React.useState<SessionInfo | null>(null);
   const [reconnectNonce, setReconnectNonce] = React.useState(0);
+  const [maximized, setMaximized] = React.useState(false);
   const [sim, setSim] = React.useState<SimTelemetry>({
     connected: false,
     frameCount: 0,
@@ -244,22 +245,53 @@ export function WpilibWorkbench({
     setReconnectNonce((n) => n + 1);
   }, []);
 
+  const toggleMaximized = React.useCallback(() => setMaximized((v) => !v), []);
+
+  // Esc restores from fullscreen — a lesson page has no other modal competing for it while
+  // the workbench is maximized, and it matches every other fullscreen-toggle affordance.
+  React.useEffect(() => {
+    if (!maximized) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMaximized(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [maximized]);
+
   const showSim = mode === "editor+sim";
 
   return (
     <div
       className={
-        "flex min-h-[420px] flex-col overflow-hidden rounded-lg border border-slate-300 bg-slate-50 dark:border-slate-700 dark:bg-slate-900" +
-        (className ? ` ${className}` : "")
+        "flex min-h-[420px] flex-col overflow-hidden border-slate-300 bg-slate-50 dark:border-slate-700 dark:bg-slate-900" +
+        (maximized
+          ? " fixed inset-2 z-50 rounded-lg border shadow-2xl sm:inset-4"
+          : " rounded-lg border" + (className ? ` ${className}` : ""))
       }
-      style={style}
+      style={maximized ? undefined : style}
       data-testid="wpilib-workbench"
     >
       <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-3 py-1.5 text-xs dark:border-slate-800">
         <span className="font-semibold text-slate-600 dark:text-slate-300">
           WPILib Workbench — lesson <code>{lessonId}</code>
         </span>
-        <StatusBadge status={status} expired={expired} />
+        <div className="flex items-center gap-2">
+          <StatusBadge status={status} expired={expired} />
+          <button
+            type="button"
+            onClick={toggleMaximized}
+            title={maximized ? "Restore (Esc)" : "Maximize"}
+            aria-label={maximized ? "Restore workbench to original size" : "Maximize workbench"}
+            className="rounded border border-slate-300 px-1.5 py-0.5 font-mono text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800"
+          >
+            {maximized ? "⤡" : "⤢"}
+          </button>
+        </div>
       </div>
 
       <div className="relative flex-1">
