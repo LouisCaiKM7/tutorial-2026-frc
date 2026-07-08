@@ -49,16 +49,19 @@ what's been taught up to this section (see `ARCHITECTURE.md` §5).
   exercise** — there are no subsystem/command files yet; you create these from scratch,
   mirroring the live-coded demo.
 
-  1. Create `subsystems/DriveSubsystem.java` following the live-coded pattern: two
-     `PWMSparkMax` motors on any two unused PWM ports (for example, 0 and 1), and an
-     `arcadeDrive(double, double)` method.
-  2. Create `commands/ArcadeDriveCommand.java`: a constructor accepting the subsystem and
+  1. If you haven't already, install the CTRE Phoenix 6 vendor library via **WPILib:
+     Manage Vendor Libraries** → **Install new libraries (online)**, exactly as demoed in
+     lecture — `DriveSubsystem` won't compile without it.
+  2. Create `subsystems/DriveSubsystem.java` following the live-coded pattern: two
+     `TalonFX` motors on any two unused CAN IDs (for example, 10 and 11, on the `"rio"`
+     bus), and an `arcadeDrive(double, double)` method.
+  3. Create `commands/ArcadeDriveCommand.java`: a constructor accepting the subsystem and
      two `DoubleSupplier`s, a call to `addRequirements(...)`, an `execute()` method, and
      `isFinished()` returning `false`.
-  3. In `RobotContainer`, instantiate the `DriveSubsystem` as a field and call
+  4. In `RobotContainer`, instantiate the `DriveSubsystem` as a field and call
      `driveSubsystem.setDefaultCommand(...)`, passing suppliers that (for now) can be
      hardcoded lambdas returning `0.0` — controller wiring comes in the next exercise.
-  4. Build the project and fix any compile errors.
+  5. Build the project and fix any compile errors.
 
   **Success criteria:**
   - The project builds with the new `DriveSubsystem` and `ArcadeDriveCommand` classes
@@ -90,22 +93,23 @@ what's been taught up to this section (see `ARCHITECTURE.md` §5).
   3. Launch "WPILib: Simulate Robot Code", choose the Sim GUI, and use the "Joysticks"
      tab (or a connected physical controller/keyboard mapped as a joystick) to enable
      Teleoperated mode and move the sticks.
-  4. Observe motor output values changing in the Sim GUI's PWM outputs panel in response
-     to stick movement, and confirm the console print appears when the bound button is
+  4. Observe motor output values changing in the Sim GUI's "Other Devices" panel (where
+     Phoenix 6's simulated `TalonFX` devices show up, listed by CAN ID) in response to
+     stick movement, and confirm the console print appears when the bound button is
      pressed.
 
   **Success criteria:**
   - The simulator launches without exceptions.
-  - Moving the left stick changes both PWM output values in the Sim GUI in the expected
-    direction.
+  - Moving the left stick changes both TalonFX percent-output values in the Sim GUI's
+    "Other Devices" panel in the expected direction.
   - Moving the right stick changes them in a differential (turning) pattern.
   - Pressing the bound button produces the console message while held.
 </Callout>
 
 <Diagram
   src="/diagrams/lesson1-sim-gui-layout.svg"
-  alt="Labeled mockup of the WPILib Simulation GUI window showing the Robot State panel with Teleop/Autonomous/Disabled buttons, the Joysticks tab, and the PWM Outputs panel, with a callout pointing at where PWM output values change as the stick moves."
-  caption="The Sim GUI: enable Teleop in the Robot State panel, move the sticks in the Joysticks tab, and watch the PWM Outputs panel."
+  alt="Labeled mockup of the WPILib Simulation GUI window showing the Robot State panel with Teleop/Autonomous/Disabled buttons, the Joysticks tab, and the Other Devices panel, with a callout pointing at where the TalonFX percent-output values change as the stick moves."
+  caption="The Sim GUI: enable Teleop in the Robot State panel, move the sticks in the Joysticks tab, and watch the TalonFX entries in the Other Devices panel."
 />
 
 <Callout type="info" title="Planned enhancement: interactive arcade-drive widget">

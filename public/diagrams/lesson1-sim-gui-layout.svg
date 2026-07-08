@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 380" role="img" aria-labelledby="title desc">
   <title id="title">Sim GUI layout</title>
-  <desc id="desc">Labeled mockup of the WPILib Simulation GUI window showing the Robot State panel with Teleop, Autonomous, and Disabled buttons, the Joysticks tab, and the PWM Outputs panel, with a callout pointing at where PWM output values change as the stick moves.</desc>
+  <desc id="desc">Labeled mockup of the WPILib Simulation GUI window showing the Robot State panel with Teleop, Autonomous, and Disabled buttons, the Joysticks tab, and the Other Devices panel listing simulated TalonFX CAN devices, with a callout pointing at where the TalonFX percent-output values change as the stick moves.</desc>
   <style>
     .win { fill: #ffffff; stroke: #94a3b8; stroke-width: 2; }
     .bar { fill: #e2e8f0; }
@@ -51,9 +51,9 @@
   <text x="302" y="139" class="val">Axis 4 (X): 0.10</text>
 
   <rect x="40" y="170" width="520" height="90" rx="6" class="panel" />
-  <text x="52" y="190" class="lbl">PWM Outputs</text>
-  <text x="52" y="212" class="val">PWM 0 (left):  -0.52</text>
-  <text x="52" y="230" class="val">PWM 1 (right): -0.72</text>
+  <text x="52" y="190" class="lbl">Other Devices</text>
+  <text x="52" y="212" class="val">TalonFX[10] (left)  Percent Output:  -0.52</text>
+  <text x="52" y="230" class="val">TalonFX[11] (right) Percent Output:  -0.72</text>
 
   <rect x="60" y="275" width="480" height="60" rx="6" class="callout" />
   <text x="75" y="296" class="calllbl">These values move live as you drag the stick in the</text>
