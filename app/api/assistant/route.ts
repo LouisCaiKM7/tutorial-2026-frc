@@ -1,4 +1,4 @@
-import Anthropic, { RateLimitError } from "@anthropic-ai/sdk";
+import Anthropic, { AuthenticationError, RateLimitError } from "@anthropic-ai/sdk";
 import { resolveSectionContext } from "@/lib/ai-assistant/lesson-context";
 import { buildSystemPrompt, buildFallbackSystemPrompt } from "@/lib/ai-assistant/system-prompt";
 import type { AssistantErrorBody } from "@/lib/types";
@@ -14,7 +14,12 @@ import type { AssistantErrorBody } from "@/lib/types";
  * 3. Call the Anthropic Messages API with streaming + prompt caching on the system block,
  *    and stream the plain-text response straight through to the browser.
  *
- * `ANTHROPIC_API_KEY` is read only in this server module, never sent to the client.
+ * Bring-your-own-key model (ARCHITECTURE.md §5): for the public deployment, each student
+ * supplies their own Anthropic API key from the browser (`AiAssistantPanel` settings —
+ * stored in the student's own `localStorage`, never persisted server-side), sent per-request
+ * in the `x-anthropic-api-key` header. `ANTHROPIC_API_KEY` (server env) is only a fallback for
+ * a mentor's own local/classroom deployment that wants to cover the cost with one shared key —
+ * the client-supplied header always takes priority when present. Neither key is ever logged.
  */
 
 type ChatRole = "user" | "assistant";
@@ -62,6 +67,15 @@ function isValidMessages(value: unknown): value is ChatMessage[] {
 
 function handleUpstreamError(err: unknown): Response {
   console.error("[api/assistant] Anthropic request failed before streaming began:", err);
+  if (err instanceof AuthenticationError) {
+    return jsonError(
+      {
+        error: "That API key was rejected by Anthropic. Double-check it in the assistant's settings.",
+        code: "invalid_api_key",
+      },
+      401,
+    );
+  }
   if (err instanceof RateLimitError) {
     return jsonError(
       {
@@ -78,17 +92,18 @@ function handleUpstreamError(err: unknown): Response {
 }
 
 export async function POST(req: Request): Promise<Response> {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
+  // Bring-your-own-key: the client-supplied header always wins (each student pays for their
+  // own usage on the public deployment); ANTHROPIC_API_KEY is only a same-origin fallback for
+  // a mentor running this locally for their own class with one shared key.
+  const clientKey = req.headers.get("x-anthropic-api-key")?.trim();
+  const apiKey = clientKey || process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
-    // Fail loudly server-side, generic message to the client — per ARCHITECTURE.md §5 /
-    // ai-assistant.md §2.1: never a silent hang.
-    console.error(
-      "[api/assistant] ANTHROPIC_API_KEY is not set — cannot reach the Anthropic API. " +
-        "Copy .env.local.example to .env.local and provide a real key (mentor-provisioned).",
-    );
     return jsonError(
-      { error: "The assistant is temporarily unavailable. Please try again later.", code: "upstream_error" },
-      500,
+      {
+        error: "Add your Anthropic API key in the assistant's settings to start chatting.",
+        code: "missing_api_key",
+      },
+      401,
     );
   }
 

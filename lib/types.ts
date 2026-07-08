@@ -131,7 +131,7 @@ export interface AiAssistantPanelProps {
 
 export interface AssistantErrorBody {
   error: string;
-  code?: "missing_context" | "upstream_error" | "rate_limited";
+  code?: "missing_context" | "upstream_error" | "rate_limited" | "missing_api_key" | "invalid_api_key";
 }
 
 // ---------------------------------------------------------------------------

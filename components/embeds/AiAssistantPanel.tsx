@@ -28,8 +28,20 @@ type ChatMessage = {
 };
 
 const OPEN_STORAGE_KEY = "ai-assistant:open";
+const API_KEY_STORAGE_KEY = "ai-assistant:api-key";
 const NARROW_VIEWPORT_QUERY = "(max-width: 899px)";
 const PASTE_COLLAPSE_LINE_THRESHOLD = 15;
+
+/** Bring-your-own-key (ARCHITECTURE.md §5): read once per render from the student's own
+ * localStorage — never sent anywhere but straight to `/api/assistant` in a request header. */
+function readStoredApiKey(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    return window.localStorage.getItem(API_KEY_STORAGE_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
 
 const DEFAULT_SUGGESTION_CHIPS: AiAssistantSuggestionChip[] = [
   { label: "Explain this concept", prompt: "Can you explain the concept from this section in plain terms?" },
@@ -155,6 +167,9 @@ export function AiAssistantPanel({
   const [draft, setDraft] = React.useState("");
   const [streaming, setStreaming] = React.useState(false);
   const [composerCollapsedLines, setComposerCollapsedLines] = React.useState<number | null>(null);
+  const [apiKey, setApiKey] = React.useState("");
+  const [showSettings, setShowSettings] = React.useState(false);
+  const [apiKeyDraft, setApiKeyDraft] = React.useState("");
 
   const messagesRef = React.useRef<ChatMessage[]>(messages);
   const listRef = React.useRef<HTMLDivElement | null>(null);
@@ -176,6 +191,13 @@ export function AiAssistantPanel({
     } catch {
       // sessionStorage unavailable (private mode, etc.) — fall back to defaultOpen.
     }
+  }, []);
+
+  // Restore the student's own Anthropic API key (bring-your-own-key, ARCHITECTURE.md §5).
+  React.useEffect(() => {
+    const stored = readStoredApiKey();
+    setApiKey(stored);
+    setApiKeyDraft(stored);
   }, []);
 
   React.useEffect(() => {
@@ -252,6 +274,28 @@ export function AiAssistantPanel({
     onEvent?.({ type: !open ? "panel_opened" : "panel_closed", lessonId, sectionId });
   }, [open, setOpen, onEvent, lessonId, sectionId]);
 
+  const saveApiKey = React.useCallback(() => {
+    const trimmed = apiKeyDraft.trim();
+    setApiKey(trimmed);
+    try {
+      if (trimmed) window.localStorage.setItem(API_KEY_STORAGE_KEY, trimmed);
+      else window.localStorage.removeItem(API_KEY_STORAGE_KEY);
+    } catch {
+      // Best-effort only.
+    }
+    setShowSettings(false);
+  }, [apiKeyDraft]);
+
+  const clearApiKey = React.useCallback(() => {
+    setApiKey("");
+    setApiKeyDraft("");
+    try {
+      window.localStorage.removeItem(API_KEY_STORAGE_KEY);
+    } catch {
+      // Best-effort only.
+    }
+  }, []);
+
   // Keyboard shortcut (Ctrl+/ or Cmd+/) — §3.1.
   React.useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -281,7 +325,10 @@ export function AiAssistantPanel({
       try {
         const res = await fetch("/api/assistant", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            ...(apiKey ? { "x-anthropic-api-key": apiKey } : {}),
+          },
           body: JSON.stringify({ messages: requestHistory, lessonId, sectionId, exerciseId }),
         });
 
@@ -291,6 +338,9 @@ export function AiAssistantPanel({
             .catch((): AssistantErrorBody => ({ error: "Something went wrong. Please try again." }));
           setMessages((m) => [...m, { role: "assistant", content: `⚠️ ${errBody.error}` }]);
           onEvent?.({ type: "error", code: errBody.code, lessonId, sectionId });
+          if (errBody.code === "missing_api_key" || errBody.code === "invalid_api_key") {
+            setShowSettings(true);
+          }
           return;
         }
 
@@ -317,7 +367,7 @@ export function AiAssistantPanel({
         setStreaming(false);
       }
     },
-    [streaming, lessonId, sectionId, exerciseId, onEvent],
+    [streaming, lessonId, sectionId, exerciseId, onEvent, apiKey],
   );
 
   const handleChipClick = React.useCallback(
@@ -401,6 +451,15 @@ export function AiAssistantPanel({
           <div className="truncate text-[11px] text-slate-400 dark:text-slate-500">{contextSubline}</div>
         </div>
         <div className="flex shrink-0 items-center gap-1">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setShowSettings((s) => !s)}
+            title="Assistant settings — add your Anthropic API key"
+            aria-label="Assistant settings"
+          >
+            ⚙
+          </Button>
           <Button variant="ghost" size="sm" onClick={handleNewConversation} title="New conversation">
             New chat
           </Button>
@@ -409,6 +468,46 @@ export function AiAssistantPanel({
           </Button>
         </div>
       </header>
+
+      {showSettings ? (
+        <div className="space-y-2 border-b border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
+          <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
+            Your Anthropic API key
+          </label>
+          <input
+            type="password"
+            value={apiKeyDraft}
+            onChange={(e) => setApiKeyDraft(e.target.value)}
+            placeholder="sk-ant-..."
+            autoComplete="off"
+            spellCheck={false}
+            className="w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+          />
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            Stored only in your browser, sent straight to Anthropic per question — never saved on
+            our server. Get a key at{" "}
+            <a
+              href="https://console.anthropic.com/settings/keys"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline"
+            >
+              console.anthropic.com/settings/keys
+            </a>
+            .
+          </p>
+          <div className="flex justify-end gap-2">
+            {apiKey ? (
+              <Button variant="ghost" size="sm" onClick={clearApiKey}>
+                Remove key
+              </Button>
+            ) : null}
+            <Button size="sm" onClick={saveApiKey} disabled={apiKeyDraft.trim() === apiKey}>
+              Save
+            </Button>
+          </div>
+        </div>
+      ) : null}
 
       <div className="flex gap-2 overflow-x-auto border-b border-slate-200 px-4 py-2 dark:border-slate-800">
         {chips.map((chip) => (
@@ -437,7 +536,14 @@ export function AiAssistantPanel({
       <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto px-4 py-3">
         {messages.length === 0 ? (
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Ask a question about this section, paste an error, or tap a suggestion above.
+            {apiKey ? (
+              "Ask a question about this section, paste an error, or tap a suggestion above."
+            ) : (
+              <>
+                Add your Anthropic API key (⚙ above) to start chatting — it&apos;s free to create
+                one and you&apos;re only billed for what you use.
+              </>
+            )}
           </p>
         ) : null}
         {messages.map((m, i) =>
