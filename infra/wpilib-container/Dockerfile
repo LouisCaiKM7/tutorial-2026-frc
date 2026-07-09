@@ -83,10 +83,23 @@ COPY --chown=coder:coder lessons       /home/coder/staging/lessons
 COPY --chown=coder:coder scripts       /home/coder/staging/scripts
 
 # --- assemble the 5 projects, then warm the Gradle cache (build + simulateJava) ---
-# Gradle needs the proxy as JVM system properties (it ignores HTTP_PROXY env).
-ENV GRADLE_OPTS="-Dhttp.proxyHost=host.docker.internal -Dhttp.proxyPort=15236 -Dhttps.proxyHost=host.docker.internal -Dhttps.proxyPort=15236 -Dhttp.nonProxyHosts=localhost|127.0.0.1"
-RUN bash /home/coder/staging/scripts/assemble-templates.sh \
-    && bash /home/coder/staging/scripts/warm-cache.sh
+# Gradle needs the proxy as JVM system properties (it ignores HTTP_PROXY env). The proxy
+# has been intermittently dropping TLS connections to EVERY international host it's asked
+# to reach (frcmaven.wpi.edu, plugins.gradle.org, maven.ctr-electronics.com alike) — not
+# one bad host, just a flaky link. org.gradle.internal.repository.max.tentatives makes
+# Gradle retry an individual failed download several times before giving up, so a single
+# transient drop doesn't fail the whole multi-lesson build.
+ENV GRADLE_OPTS="-Dhttp.proxyHost=host.docker.internal -Dhttp.proxyPort=15236 -Dhttps.proxyHost=host.docker.internal -Dhttps.proxyPort=15236 -Dhttp.nonProxyHosts=localhost|127.0.0.1 -Dorg.gradle.internal.repository.max.tentatives=10 -Dorg.gradle.internal.repository.initial.backoff.ms=1000 -Dorg.gradle.internal.http.connectionTimeout=60000 -Dorg.gradle.internal.http.socketTimeout=60000"
+# Outer retry loop as a second line of defense (e.g. if the proxy is down entirely for a
+# stretch, not just dropping individual connections). Gradle's own cache in ~/.gradle
+# means a retry only re-fetches whatever the previous attempt didn't finish.
+RUN ok=0; for i in 1 2 3 4 5; do \
+        if bash /home/coder/staging/scripts/assemble-templates.sh \
+            && bash /home/coder/staging/scripts/warm-cache.sh; \
+        then ok=1; break; \
+        else echo "assemble/warm-cache attempt $i failed, retrying in 10s..."; sleep 10; fi; \
+    done; \
+    [ "$ok" = "1" ]
 
 # --- clear proxy + build-only GRADLE_OPTS so the runtime image is network-portable ---
 ENV HTTP_PROXY= HTTPS_PROXY= http_proxy= https_proxy= GRADLE_OPTS=
