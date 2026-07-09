@@ -7,7 +7,10 @@
 #   - 5 hand-authored, current (GradleRIO 2026.2.1 / JDK17 / Gradle 8.9) lesson
 #     templates in team 6941 house style (TalonFX + AdvantageKit @AutoLog IO)
 #   - a WARMED Gradle/GradleRIO cache for BOTH `build` and `simulateJava`
-#   - HALSimWS (port 3300) for headless simulation telemetry
+#   - HALSimWS (port 3300) for external telemetry
+#   - the real desktop Sim GUI (Glass/ImGui), rendered on a headless Xvfb display and
+#     streamed to the browser via x11vnc + noVNC/websockify (port 6080) — students see
+#     the actual robot-state window, not just a raw telemetry feed
 #
 # Build (mainland-China host, through the local proxy):
 #   docker build \
@@ -26,9 +29,20 @@ ENV HTTP_PROXY=${WPILIB_PROXY} \
     NO_PROXY=localhost,127.0.0.1,host.docker.internal \
     DEBIAN_FRONTEND=noninteractive
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-        curl git unzip ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
+# Retry loop: the local China-network proxy's upstream Ubuntu mirror intermittently
+# 503s / serves a stale Release file mid-sync ("Mirror sync in progress?") — transient,
+# not a real dependency problem, so ride it out rather than fail the whole build.
+RUN ok=0; for i in 1 2 3 4 5; do \
+        rm -rf /var/lib/apt/lists/*; \
+        if apt-get update && apt-get install -y --no-install-recommends \
+            curl git unzip ca-certificates \
+            xvfb x11vnc novnc websockify x11-utils \
+            libgl1 libglx-mesa0 libgl1-mesa-dri; \
+        then ok=1; break; \
+        else echo "apt attempt $i failed, retrying in 5s..."; sleep 5; fi; \
+    done; \
+    rm -rf /var/lib/apt/lists/*; \
+    [ "$ok" = "1" ]
 
 # --- code-server (auto-points its extension gallery at open-vsx.org) ---
 RUN curl -fsSL https://code-server.dev/install.sh | sh

@@ -29,13 +29,16 @@ for L in "$DEST"/*/ ; do
   fi
 done
 
-# 2) Warm the simulateJava (desktop-native/HALSimWS) download set once — shared
-#    across all lessons since they pin identical GradleRIO/WPILib versions. Start
-#    the sim, let it download + come up, then stop it (it otherwise runs forever).
+# 2) Warm the simulateJava (desktop-native/HALSimWS/Sim-GUI) download set once —
+#    shared across all lessons since they pin identical GradleRIO/WPILib versions.
+#    Start the sim, let it download + come up, then stop it (it otherwise runs
+#    forever). The Sim GUI (wpi.sim.addGui()) needs a real X display even just to
+#    start up, so wrap this one-shot warm run in xvfb-run — the runtime container
+#    manages its own persistent Xvfb instead (see entrypoint.sh).
 echo ">>> [simulateJava warm] 01-wpilib-structure"
 (
   cd "$DEST/01-wpilib-structure"
-  timeout 180 ./gradlew simulateJava --no-daemon --console=plain
+  timeout 180 xvfb-run -a ./gradlew simulateJava --no-daemon --console=plain
   ec=$?
   # 124 = timeout killed a HEALTHY, running sim (expected). 0 shouldn't happen
   # (sim runs forever). Anything else is a real failure.

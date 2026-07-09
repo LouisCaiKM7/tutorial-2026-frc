@@ -71,9 +71,19 @@ dependencies {
     roborioRelease wpi.java.vendor.jniRelease(wpi.platforms.roborio)
 
     // Desktop natives (WPILib + vendor, e.g. Phoenix 6 sim) needed by simulateJava.
-    nativeDebug wpi.java.deps.wpilibJniDebug(wpi.platforms.desktop)
-    nativeDebug wpi.java.vendor.jniDebug(wpi.platforms.desktop)
-    simulationDebug wpi.sim.enableDebug()
+    //
+    // Debug intentionally points at the RELEASE-classified artifacts, not
+    // wpilibJniDebug/vendor.jniDebug: AdvantageKit 26.0.2 (and possibly other
+    // vendordeps) does not publish a desktop debug-classified native zip (e.g.
+    // "akit-wpilibio-26.0.2-linuxx86-64debug.zip" 404s — only the plain
+    // "linuxx86-64.zip" release build exists for that platform). The WPILib VS Code
+    // extension's "Simulate Robot Code" runs `simulateJavaDebug` by default, so
+    // without this every student's default sim click fails with a dependency-
+    // resolution error. Nobody needs native (C++/JNI) debug symbols to run a
+    // classroom Java simulation, so aliasing Debug -> Release natives is safe.
+    nativeDebug wpi.java.deps.wpilibJniRelease(wpi.platforms.desktop)
+    nativeDebug wpi.java.vendor.jniRelease(wpi.platforms.desktop)
+    simulationDebug wpi.sim.enableRelease()
 
     nativeRelease wpi.java.deps.wpilibJniRelease(wpi.platforms.desktop)
     nativeRelease wpi.java.vendor.jniRelease(wpi.platforms.desktop)
