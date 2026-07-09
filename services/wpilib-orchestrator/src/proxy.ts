@@ -1,20 +1,23 @@
 /**
- * Reverse proxy for a student's container. Two DISTINCT channels, per the
+ * Reverse proxy for a student's container. THREE DISTINCT channels, per the
  * WpilibWorkbenchProps contract (ARCHITECTURE.md section 4):
  *
  *   1. code-server UI (HTTP + its own websockets)  -> container :8080
  *   2. HALSimWS telemetry (separate websocket)      -> container :3300 /wpilibws
+ *   3. noVNC Sim GUI (HTTP static + a websocket)     -> container :6080
  *
  * Routing avoids code-server's finicky sub-path support by serving it at ROOT and
  * carrying the session token in a cookie:
- *   - GET /s/<token>       -> validate, set cookie `wpilib_token`, 302 to "/"
- *   - any other HTTP path  -> resolve token from cookie, proxy to :8080 (same path)
- *   - WS /halsim/<token>   -> proxy to :3300 (path rewritten to /wpilibws)
- *   - any other WS         -> resolve token from cookie, proxy to :8080 (code-server WS)
+ *   - GET /s/<token>            -> validate, set cookie `wpilib_token`, 302 to "/"
+ *   - GET /vnc/<token>(/path)?  -> validate, proxy to :6080 (prefix stripped from path)
+ *   - any other HTTP path       -> resolve token from cookie, proxy to :8080 (same path)
+ *   - WS /halsim/<token>        -> proxy to :3300 (path rewritten to /wpilibws)
+ *   - WS /vnc/<token>/websockify -> proxy to :6080 (path left as-is)
+ *   - any other WS              -> resolve token from cookie, proxy to :8080 (code-server WS)
  *
  * A browser therefore holds one active workbench container at a time (one cookie),
- * which matches classroom use (one lesson open at a time). The HALSimWS token lives
- * in the URL, so the telemetry channel never depends on the cookie.
+ * which matches classroom use (one lesson open at a time). The HALSimWS and noVNC
+ * tokens live in the URL, so neither channel depends on the cookie.
  */
 
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -119,6 +122,29 @@ export function handleProxyRequest(req: IncomingMessage, res: ServerResponse): b
     return true;
   }
 
+  // 1b) noVNC Sim GUI: /vnc/<token>(/path)? -> container :6080, prefix stripped.
+  const vnc = url.match(/^\/vnc\/([a-f0-9]{48})(\/.*)?$/);
+  if (vnc) {
+    const token = vnc[1];
+    const s = getByToken(token);
+    if (!s || tokenExpired(s)) {
+      res.writeHead(401, { "content-type": "text/plain" });
+      res.end("Invalid or expired session.");
+      return true;
+    }
+    if (s.status !== "ready" || s.vncPort === undefined) {
+      res.writeHead(425, { "content-type": "text/plain" });
+      res.end(`session not ready (status: ${s.status})`);
+      return true;
+    }
+    touch(s);
+    // websockify's --web static file server maps the request path directly onto
+    // files in its served directory — it doesn't know about our /vnc/<token> prefix.
+    req.url = vnc[2] || "/";
+    proxy.web(req, res, { target: `http://127.0.0.1:${s.vncPort}` });
+    return true;
+  }
+
   // Never proxy the orchestrator's own API namespace.
   if (url.startsWith("/api/")) return false;
 
@@ -150,6 +176,19 @@ export function handleProxyUpgrade(req: IncomingMessage, socket: Duplex, head: B
     // Rewrite the path to the container's HALSimWS resource path.
     req.url = config.simWsPath;
     proxy.ws(req, socket, head, { target: `ws://127.0.0.1:${s.simPort}` });
+    return;
+  }
+
+  const vnc = url.match(/^\/vnc\/([a-f0-9]{48})\/websockify$/);
+  if (vnc) {
+    const s = getByToken(vnc[1]);
+    if (!s || tokenExpired(s) || s.status !== "ready" || s.vncPort === undefined) {
+      socket.destroy();
+      return;
+    }
+    touch(s);
+    // websockify's websocket tunnel endpoint doesn't inspect the request path.
+    proxy.ws(req, socket, head, { target: `ws://127.0.0.1:${s.vncPort}` });
     return;
   }
 

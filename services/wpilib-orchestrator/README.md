@@ -10,9 +10,10 @@ Responsibilities:
 - Maps `(studentId, lessonId)` -> one running **`code-server` container** (the
   [`wpilib-lesson`](../../infra/wpilib-container) image), starting/stopping it via the
   `docker` CLI.
-- **Reverse-proxies** two independent channels per the `WpilibWorkbenchProps` contract:
-  the code-server UI (HTTP + its own websockets) and a **separate** HALSimWS telemetry
-  WebSocket (`/halsim/:token` -> container `:3300/wpilibws`).
+- **Reverse-proxies** three independent channels per the `WpilibWorkbenchProps` contract:
+  the code-server UI (HTTP + its own websockets), a **separate** HALSimWS telemetry
+  WebSocket (`/halsim/:token` -> container `:3300/wpilibws`), and a **separate** noVNC
+  Sim GUI channel (`/vnc/:token` -> container `:6080`, HTTP static assets + a websocket).
 - Drives a **`queued -> starting -> ready -> error`** lifecycle, exposed over SSE.
 - **Reclaims idle containers** after an inactivity timeout so one host doesn't run out of RAM.
 - Treats every request as coming from an **untrusted public client**: optional API key on token
@@ -56,6 +57,7 @@ on `ORCH_PORT` (default 9800), and sweeps for idle sessions every minute.
 | `ORCH_SESSION_RATE_WINDOW_MS` | `60000` | Rate-limit window. |
 | `ORCH_TRUST_PROXY` | `true` | Trust `X-Forwarded-For` for the client IP (set behind Caddy/nginx). |
 | `ORCH_CONTAINER_ENV` | *(empty)* | Extra `K=V,K=V` env passed into every container. |
+| `ORCH_CONTAINER_VNC_PORT` | `6080` | noVNC (Sim GUI) port inside the container. |
 
 ## HTTP API
 
@@ -66,8 +68,10 @@ on `ORCH_PORT` (default 9800), and sweeps for idle sessions every minute.
 - `GET /api/session/:token/events` -> `text/event-stream` of status changes (component subscribes).
 - `GET /api/health` -> `{ ok: true, image }`.
 - `GET /s/:token` -> sets the session cookie and 302-redirects to the code-server UI (iframe src).
-- WS `/halsim/:token` -> HALSimWS telemetry proxy. Any other WS upgrade -> code-server's own
-  websockets (routed by the cookie).
+- `GET /vnc/:token(/path)?` -> noVNC Sim GUI proxy (container `:6080`), prefix stripped before
+  forwarding so websockify's static file server sees the path it expects.
+- WS `/halsim/:token` -> HALSimWS telemetry proxy. WS `/vnc/:token/websockify` -> noVNC's
+  websocket tunnel. Any other WS upgrade -> code-server's own websockets (routed by the cookie).
 
 > **Proxy design note.** code-server is served at the proxy **root** with the token carried in
 > an `HttpOnly` cookie, which sidesteps code-server's finicky sub-path support. Consequence: one

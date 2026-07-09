@@ -32,6 +32,8 @@ export const config = {
   containerSimPort: int("ORCH_CONTAINER_SIM_PORT", 3300),
   /** HALSimWS resource path inside the container. */
   simWsPath: str("ORCH_SIM_WS_PATH", "/wpilibws"),
+  /** noVNC (Sim GUI) port inside the container. */
+  containerVncPort: int("ORCH_CONTAINER_VNC_PORT", 6080),
 
   /**
    * How long (ms) a session may sit with no proxied traffic before its container

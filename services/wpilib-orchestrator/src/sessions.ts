@@ -29,6 +29,7 @@ export interface Session {
   containerName: string;
   httpPort?: number;
   simPort?: number;
+  vncPort?: number;
   createdAt: number;
   lastActivity: number;
   /** SSE/status subscribers notified on every status change. */
@@ -141,6 +142,7 @@ async function provision(s: Session): Promise<void> {
     const ports = await getPorts(id);
     s.httpPort = ports.httpPort;
     s.simPort = ports.simPort;
+    s.vncPort = ports.vncPort;
 
     await waitForReady(ports.httpPort);
     s.lastActivity = Date.now();

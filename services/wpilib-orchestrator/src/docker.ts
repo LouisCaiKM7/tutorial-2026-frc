@@ -1,8 +1,8 @@
 /**
  * Thin wrapper over the `docker` CLI (works on Windows/Docker Desktop and Linux
  * alike, no native bindings). Each session gets one `--rm` container publishing
- * code-server (8080) and HALSimWS (3300) on random localhost host ports, which the
- * proxy then targets.
+ * code-server (8080), HALSimWS (3300), and noVNC (6080, the Sim GUI) on random
+ * localhost host ports, which the proxy then targets.
  */
 
 import { execFile } from "node:child_process";
@@ -14,6 +14,7 @@ export const MANAGED_LABEL = "wpilib.orchestrator";
 export interface ContainerPorts {
   httpPort: number;
   simPort: number;
+  vncPort: number;
 }
 
 function docker(args: string[], timeoutMs = 30_000): Promise<string> {
@@ -73,6 +74,8 @@ export async function startContainer(opts: {
     `127.0.0.1::${config.containerHttpPort}`,
     "-p",
     `127.0.0.1::${config.containerSimPort}`,
+    "-p",
+    `127.0.0.1::${config.containerVncPort}`,
     config.image,
   ];
 
@@ -81,16 +84,20 @@ export async function startContainer(opts: {
   return id;
 }
 
-/** Read the host ports Docker assigned to 8080 and 3300 for a container. */
+/** Read the host ports Docker assigned to 8080, 3300, and 6080 for a container. */
 export async function getPorts(containerId: string): Promise<ContainerPorts> {
   const http = await docker(["port", containerId, String(config.containerHttpPort)]);
   const sim = await docker(["port", containerId, String(config.containerSimPort)]);
+  const vnc = await docker(["port", containerId, String(config.containerVncPort)]);
   const httpPort = parsePort(http);
   const simPort = parsePort(sim);
-  if (!httpPort || !simPort) {
-    throw new Error(`could not parse published ports (http="${http}", sim="${sim}")`);
+  const vncPort = parsePort(vnc);
+  if (!httpPort || !simPort || !vncPort) {
+    throw new Error(
+      `could not parse published ports (http="${http}", sim="${sim}", vnc="${vnc}")`,
+    );
   }
-  return { httpPort, simPort };
+  return { httpPort, simPort, vncPort };
 }
 
 function parsePort(portLine: string): number | null {
