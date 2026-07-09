@@ -21,18 +21,26 @@
 FROM eclipse-temurin:17-jdk-jammy
 
 # --- build-time proxy (China network); cleared before runtime at the bottom ---
+# apt goes DIRECT to the Tsinghua mirror below (mainland-hosted, in NO_PROXY) instead
+# of through the international proxy — archive.ubuntu.com via the proxy was extremely
+# flaky (constant 503s / dropped connections mid-download).
 ARG WPILIB_PROXY=
 ENV HTTP_PROXY=${WPILIB_PROXY} \
     HTTPS_PROXY=${WPILIB_PROXY} \
     http_proxy=${WPILIB_PROXY} \
     https_proxy=${WPILIB_PROXY} \
-    NO_PROXY=localhost,127.0.0.1,host.docker.internal \
+    NO_PROXY=localhost,127.0.0.1,host.docker.internal,mirrors.tuna.tsinghua.edu.cn \
     DEBIAN_FRONTEND=noninteractive
 
-# Retry loop: the local China-network proxy's upstream Ubuntu mirror intermittently
-# 503s / serves a stale Release file mid-sync ("Mirror sync in progress?") — transient,
-# not a real dependency problem, so ride it out rather than fail the whole build.
-RUN ok=0; for i in 1 2 3 4 5; do \
+# --- switch apt to the Tsinghua University mirror (fast, reliable from mainland China) ---
+RUN sed -i \
+        -e 's|http://archive.ubuntu.com/ubuntu|https://mirrors.tuna.tsinghua.edu.cn/ubuntu|g' \
+        -e 's|http://security.ubuntu.com/ubuntu|https://mirrors.tuna.tsinghua.edu.cn/ubuntu|g' \
+        /etc/apt/sources.list
+
+# Retry loop as a safety net (kept cheap — the Tsinghua mirror is normally reliable,
+# but transient blips still happen); reuses apt's own .deb cache across attempts.
+RUN ok=0; for i in 1 2 3; do \
         rm -rf /var/lib/apt/lists/*; \
         if apt-get update && apt-get install -y --no-install-recommends \
             curl git unzip ca-certificates \

@@ -1,0 +1,8 @@
+# Shell scripts and Dockerfiles get COPY'd verbatim into Linux containers and run
+# under bash/sh there — CRLF line endings break them (e.g. `set -euo pipefail` becomes
+# an invalid option once `pipefail` picks up a trailing \r). Force LF regardless of a
+# checkout machine's core.autocrlf setting.
+*.sh text eol=lf
+Dockerfile text eol=lf
+Dockerfile.* text eol=lf
+*.dockerfile text eol=lf
