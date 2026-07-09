@@ -1,1 +1,4 @@
 build-logs/
+template-base/.gradle/
+template-base/bin/
+template-base/build/
