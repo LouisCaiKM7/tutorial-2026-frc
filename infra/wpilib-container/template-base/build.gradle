@@ -9,10 +9,13 @@
 //   - AdvantageKit 26.0.2              (vendordeps/AdvantageKit.json)
 //   - WPILib-New-Commands (first-party, vendordeps/WPILibNewCommands.json)
 //
-// DIFFERENCE FROM THE TEAM REPO (deliberate, for the headless classroom container):
-//   - Sim output is HALSimWS (wpi.sim.addWebsocketsServer), NOT the desktop ImGui
-//     Sim GUI (wpi.sim.addGui) — the container has no display. Port 3300, path
-//     /wpilibws, confirmed reachable end-to-end in the Day-0 spike.
+// DIFFERENCE FROM THE TEAM REPO (deliberate, for the classroom container):
+//   - Sim output is BOTH the desktop ImGui Sim GUI (wpi.sim.addGui) AND HALSimWS
+//     (wpi.sim.addWebsocketsServer). The container has no real display, but the Sim
+//     GUI runs on a headless Xvfb display and is streamed to the browser over VNC/
+//     noVNC (see infra/wpilib-container/entrypoint.sh) — students see the actual
+//     robot-state window, not just raw telemetry. HALSimWS (port 3300, /wpilibws)
+//     stays available too, confirmed reachable end-to-end in the Day-0 spike.
 //   - gversion/BuildConstants + Lombok are dropped to keep the image's warm-cache
 //     build lean; the AdvantageKit IO pattern does not need them.
 
@@ -72,18 +75,21 @@ dependencies {
 
     // Desktop natives (WPILib + vendor, e.g. Phoenix 6 sim) needed by simulateJava.
     //
-    // Debug intentionally points at the RELEASE-classified artifacts, not
-    // wpilibJniDebug/vendor.jniDebug: AdvantageKit 26.0.2 (and possibly other
-    // vendordeps) does not publish a desktop debug-classified native zip (e.g.
-    // "akit-wpilibio-26.0.2-linuxx86-64debug.zip" 404s — only the plain
-    // "linuxx86-64.zip" release build exists for that platform). The WPILib VS Code
-    // extension's "Simulate Robot Code" runs `simulateJavaDebug` by default, so
-    // without this every student's default sim click fails with a dependency-
-    // resolution error. Nobody needs native (C++/JNI) debug symbols to run a
-    // classroom Java simulation, so aliasing Debug -> Release natives is safe.
-    nativeDebug wpi.java.deps.wpilibJniRelease(wpi.platforms.desktop)
+    // WPILib's own first-party libs keep the real debug artifacts (wpilibJniDebug) —
+    // they exist upstream and, more importantly, OTHER debug-suffixed extensions
+    // (e.g. libhalsim_ws_serverd) dynamically link against the debug-suffixed core
+    // HAL lib (libwpiHald.so) at runtime; swapping that to a release-named build
+    // breaks their load with "cannot open shared object file", not just a resolution
+    // error. Only the VENDOR line is aliased to Release: AdvantageKit 26.0.2 does not
+    // publish a desktop debug-classified native zip at all (e.g.
+    // "akit-wpilibio-26.0.2-linuxx86-64debug.zip" 404s upstream — only the plain
+    // "linuxx86-64.zip" release build exists for that platform), which otherwise
+    // breaks dependency RESOLUTION itself for `simulateJavaDebug` — the task the
+    // WPILib VS Code extension's "Simulate Robot Code" runs by default. Vendor JNI
+    // loaders fall back gracefully to a plain (non-"d") filename, so this is safe.
+    nativeDebug wpi.java.deps.wpilibJniDebug(wpi.platforms.desktop)
     nativeDebug wpi.java.vendor.jniRelease(wpi.platforms.desktop)
-    simulationDebug wpi.sim.enableRelease()
+    simulationDebug wpi.sim.enableDebug()
 
     nativeRelease wpi.java.deps.wpilibJniRelease(wpi.platforms.desktop)
     nativeRelease wpi.java.vendor.jniRelease(wpi.platforms.desktop)
@@ -98,9 +104,11 @@ test {
     systemProperty "junit.jupiter.extensions.autodetection.enabled", "true"
 }
 
-// Headless simulation over WebSocket (HALSimWS) instead of the desktop Sim GUI.
-// Port 3300, path /wpilibws — confirmed reachable from outside the container in
-// the Day-0 spike. Do NOT add wpi.sim.addGui() here (needs a display).
+// The real desktop Sim GUI (Glass/ImGui) — runs on the container's headless Xvfb
+// display (entrypoint.sh), captured by x11vnc and streamed to the browser via
+// noVNC. HALSimWS (port 3300, /wpilibws) stays enabled too, confirmed reachable
+// from outside the container in the Day-0 spike.
+wpi.sim.addGui().defaultEnabled = true
 wpi.sim.addWebsocketsServer().defaultEnabled = true
 wpi.sim.addDriverstation().defaultEnabled = true
 
