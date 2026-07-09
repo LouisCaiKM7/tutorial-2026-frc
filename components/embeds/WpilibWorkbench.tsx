@@ -5,12 +5,19 @@ import { updateWorkspaceSnapshot } from "@/lib/workspace-store";
 import type { WpilibWorkbenchProps, WpilibWorkbenchStatus } from "@/lib/types";
 
 /**
- * Real WpilibWorkbench (ARCHITECTURE.md §4). Owns TWO connections to the student's
- * per-session code-server container, both via the orchestrator's reverse proxy:
+ * Real WpilibWorkbench (ARCHITECTURE.md §4). Owns THREE connections to the student's
+ * per-session code-server container, all via the orchestrator's reverse proxy:
  *
- *   1. an <iframe> to the code-server IDE (HTTP + its own websockets)
- *   2. a SEPARATE WebSocket to HALSimWS telemetry (port 3300 /wpilibws) — only when
+ *   1. an <iframe> to the code-server IDE (HTTP + its own websockets) — "Editor" tab.
+ *   2. an <iframe> running noVNC's chromeless client against the container's headless
+ *      X display (the real WPILib Sim GUI, captured by VNC) — "Simulation" tab. Both
+ *      iframes stay mounted at all times once the session is ready; only visibility is
+ *      toggled between tabs, so switching tabs never forces a VNC reconnect or blows
+ *      away code-server's in-memory editor state.
+ *   3. a SEPARATE WebSocket to HALSimWS telemetry (port 3300 /wpilibws) — only when
  *      mode === "editor+sim"; it connects once the student actually runs a simulation.
+ *      It no longer renders a raw frame log — it just drives the "Simulation" tab's
+ *      status dot and the shared WorkspaceSnapshot's lastRunState.
  *
  * Lifecycle (queued -> starting -> ready -> error) comes from the orchestrator over
  * Server-Sent Events, surfaced through onStatusChange/onError. Idle-timeout container
@@ -35,6 +42,7 @@ interface SessionInfo {
   halsimwsPath: string;
   eventsUrl: string;
   statusUrl: string;
+  vncUrl: string;
 }
 
 /** Build session URLs from a token we were handed (server-issued authToken path). */
@@ -45,6 +53,11 @@ function sessionFromToken(token: string): SessionInfo {
     halsimwsPath: `/halsim/${token}`,
     eventsUrl: `/api/session/${token}/events`,
     statusUrl: `/api/session/${token}/status`,
+    // noVNC's chromeless client, auto-connecting back through the orchestrator's own
+    // reverse proxy — see the /vnc/<token>/{*, websockify} contract in ARCHITECTURE.md §4.
+    vncUrl: `/vnc/${token}/vnc_lite.html?autoconnect=true&resize=scale&reconnect=true&path=${encodeURIComponent(
+      `vnc/${token}/websockify`
+    )}`,
   };
 }
 
@@ -100,6 +113,7 @@ export function WpilibWorkbench({
   const [session, setSession] = React.useState<SessionInfo | null>(null);
   const [reconnectNonce, setReconnectNonce] = React.useState(0);
   const [maximized, setMaximized] = React.useState(false);
+  const [activeTab, setActiveTab] = React.useState<"editor" | "sim">("editor");
   const [sim, setSim] = React.useState<SimTelemetry>({
     connected: false,
     frameCount: 0,
@@ -294,23 +308,90 @@ export function WpilibWorkbench({
         </div>
       </div>
 
+      {showSim ? (
+        <div className="flex items-center gap-1 border-b border-slate-200 px-2 pt-1.5 text-xs dark:border-slate-800">
+          <TabButton active={activeTab === "editor"} onClick={() => setActiveTab("editor")}>
+            Editor
+          </TabButton>
+          <TabButton active={activeTab === "sim"} onClick={() => setActiveTab("sim")}>
+            <span
+              className={`inline-block h-1.5 w-1.5 rounded-full ${
+                sim.connected ? "bg-emerald-500" : "bg-slate-400"
+              }`}
+            />
+            Simulation
+          </TabButton>
+        </div>
+      ) : null}
+
       <div className="relative flex-1">
         {session && status === "ready" && !expired ? (
-          <iframe
-            key={session.token}
-            title={`WPILib code-server — ${lessonId}`}
-            src={`${ORCH_BASE}${session.iframeUrl}`}
-            className="h-full min-h-[360px] w-full border-0"
-            allow="clipboard-read; clipboard-write"
-            sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-modals"
-          />
+          <>
+            <iframe
+              key={session.token}
+              title={`WPILib code-server — ${lessonId}`}
+              src={`${ORCH_BASE}${session.iframeUrl}`}
+              className={
+                "h-full min-h-[360px] w-full border-0" +
+                (showSim && activeTab !== "editor" ? " hidden" : "")
+              }
+              allow="clipboard-read; clipboard-write"
+              sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-modals"
+            />
+            {showSim ? (
+              <div
+                className={
+                  "flex h-full min-h-[360px] w-full flex-col" +
+                  (activeTab !== "sim" ? " hidden" : "")
+                }
+              >
+                {!sim.connected ? (
+                  <p className="border-b border-slate-200 bg-slate-100 px-3 py-1.5 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+                    Run <strong>WPILib: Simulate Robot Code</strong> in the editor to start the
+                    simulation.
+                  </p>
+                ) : null}
+                <iframe
+                  key={`${session.token}-vnc`}
+                  title={`WPILib Sim GUI — ${lessonId}`}
+                  src={`${ORCH_BASE}${session.vncUrl}`}
+                  className="h-full min-h-[300px] w-full flex-1 border-0"
+                  allow="clipboard-read; clipboard-write"
+                  sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+                />
+              </div>
+            ) : null}
+          </>
         ) : (
           <Overlay status={status} expired={expired} onReconnect={reconnect} />
         )}
       </div>
-
-      {showSim ? <TelemetryPanel sim={sim} ready={status === "ready" && !expired} /> : null}
     </div>
+  );
+}
+
+function TabButton({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={
+        "flex items-center gap-1.5 rounded-t-md border border-b-0 px-3 py-1 font-medium " +
+        (active
+          ? "border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
+          : "border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200")
+      }
+    >
+      {children}
+    </button>
   );
 }
 
@@ -381,33 +462,6 @@ function Overlay({
         >
           Retry
         </button>
-      ) : null}
-    </div>
-  );
-}
-
-function TelemetryPanel({ sim, ready }: { sim: SimTelemetry; ready: boolean }) {
-  return (
-    <div className="border-t border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-950">
-      <div className="mb-1 flex items-center gap-2">
-        <span
-          className={`inline-block h-2 w-2 rounded-full ${
-            sim.connected ? "bg-emerald-500" : "bg-slate-400"
-          }`}
-        />
-        <span className="font-semibold text-slate-600 dark:text-slate-300">HALSimWS telemetry</span>
-        <span className="text-slate-400">
-          {sim.connected
-            ? `live · ${sim.frameCount} frames`
-            : ready
-              ? "waiting for a running simulation (click Simulate in the IDE)"
-              : "workbench not ready"}
-        </span>
-      </div>
-      {sim.recent.length > 0 ? (
-        <pre className="max-h-24 overflow-auto rounded bg-slate-100 p-2 text-[10px] leading-tight text-slate-600 dark:bg-slate-900 dark:text-slate-400">
-          {sim.recent.join("\n")}
-        </pre>
       ) : null}
     </div>
   );
