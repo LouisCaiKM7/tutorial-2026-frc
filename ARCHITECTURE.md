@@ -72,11 +72,14 @@ Student browser (anywhere on the public internet — site is a public Vercel dep
                   hold persistent Docker containers) reachable over public HTTPS
                      ├─ issues short-lived auth tokens, tracks (studentId, lessonId) → container
                      ├─ reverse-proxies iframe traffic to the student's code-server container
-                     └─ reverse-proxies a WebSocket to that container's HALSimWS port
+                     ├─ reverse-proxies a WebSocket to that container's HALSimWS port
+                     └─ reverse-proxies the container's noVNC (Sim GUI) port, HTTP + WS
                             └─ per-student container: code-server, JDK 17, warmed GradleRIO/Maven
                                cache, wpilibsuite.vscode-wpilib + redhat.java +
                                vscjava.vscode-java-debug + vscjava.vscode-gradle (Open VSX),
-                               lesson template pre-opened, HALSimWS enabled, headless sim
+                               lesson template pre-opened, HALSimWS enabled, plus the real
+                               desktop Sim GUI (Glass/ImGui) on a headless Xvfb display,
+                               captured by x11vnc and served to the browser via noVNC
 ```
 
 **Revised deployment decision:** the Next.js app is a **public Vercel deployment**, not
@@ -110,7 +113,7 @@ convenience for students, per the spike's recommendation.
 interface WpilibWorkbenchProps {
   lessonId: string;
   studentId: string;              // or session id from auth
-  mode: "editor" | "editor+sim";  // controls whether the telemetry panel renders
+  mode: "editor" | "editor+sim";  // controls whether the Simulation tab renders
   authToken?: string;             // short-lived, backend-issued — never a bare guessable session id
   onStatusChange?: (status: "queued" | "starting" | "ready" | "error") => void;
   onError?: (reason: string) => void;
@@ -119,10 +122,22 @@ interface WpilibWorkbenchProps {
 }
 ```
 
-The component owns two connections: the iframe (code-server UI) and a separate WebSocket
-(HALSimWS telemetry via the orchestrator's proxy) — these are not the same channel.
+The component owns three connections via the orchestrator's proxy: an iframe to the
+code-server UI ("Editor" tab), a second iframe running noVNC's chromeless client against
+the container's real desktop Sim GUI ("Simulation" tab — the actual Field2d/mechanism
+window, not raw telemetry text), and a separate WebSocket to HALSimWS (only drives the
+Simulation tab's status dot and `WorkspaceSnapshot.lastRunState`, no longer rendered as a
+frame log). Both iframes stay mounted once the session is `ready`; only visibility toggles
+between tabs, so switching tabs never forces a VNC reconnect or loses editor state.
 Reconnect affordance required for idle-timeout container reclamation ("session expired,
 click to resume"), not a dead iframe.
+
+The orchestrator's proxy contract for the Sim GUI channel: `GET /vnc/<token>(/path)?` →
+container's noVNC HTTP port, prefix stripped; `WS /vnc/<token>/websockify` → the same
+container port's websocket tunnel (path-agnostic; websockify doesn't route on it). The
+component builds this URL itself from the token (`/vnc/<token>/vnc_lite.html?autoconnect=
+true&resize=scale&reconnect=true&path=<urlencoded vnc/<token>/websockify>`) rather than
+receiving it from the session-creation response — same pattern as `halsimwsPath` today.
 
 **Bridge note carried over from the original draft:** the embed should still read/write
 the shared `WorkspaceSnapshot` store (§4.3 below) so the AI assistant can be told "what

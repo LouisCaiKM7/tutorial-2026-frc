@@ -97,6 +97,22 @@ bring-your-own-key model once the site became a public Vercel deployment — eac
 supplies their own key via the panel's settings, sent per-request, stored only in their
 own browser; the server env var remains as an optional same-origin fallback.
 
+### WPILib Sim GUI Agents ×2 — `feat/wpilib-simgui-vnc-{orchestrator,frontend}` (done)
+Mentor asked to see the actual robot-simulation window (Field2d/mechanisms), not just the
+raw HALSimWS telemetry feed the workbench originally showed. Split into two independent,
+parallel agents against one shared URL contract (`/vnc/<token>/vnc_lite.html` HTTP,
+`/vnc/<token>/websockify` WS) so neither had to wait on the other: the orchestrator agent
+wired a third proxied channel (noVNC's HTTP+WS traffic to the container's port 6080) next
+to the existing code-server/HALSimWS ones; the frontend agent added a tab bar
+("Editor"/"Simulation") to `WpilibWorkbench.tsx`, embedding noVNC's chromeless client and
+removing the old raw-text telemetry panel. Both iframes stay mounted once ready — only
+visibility toggles — so tab switches don't force a VNC reconnect. The main agent separately
+rebuilt `infra/wpilib-container/` (Xvfb + x11vnc + websockify baked in,
+`wpi.sim.addGui()` enabled) and, in the process, found and fixed a real upstream gap:
+AdvantageKit 26.0.2 doesn't publish a desktop debug-classified native zip, which broke
+every student's default "Simulate Robot Code" click (`simulateJavaDebug`) regardless of
+this feature — fixed by aliasing Debug → Release desktop natives in `build.gradle`.
+
 ## Git workflow (every agent follows this)
 
 - One branch per agent per unit of work. Branch names: `(feat|fix|chore|refactor|spike)/short-description`.
