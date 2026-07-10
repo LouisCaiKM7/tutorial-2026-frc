@@ -83,7 +83,9 @@ in — no need to hardcode the team/project slug there. See
 ```bash
 docker run --rm -e LESSON_ID=02-closed-loop-control -p 8080:8080 -p 3300:3300 wpilib-lesson:latest
 # code-server: http://localhost:8080   (open the pre-baked lesson project)
-# then in the IDE run "WPILib: Simulate Robot Code" (or ./gradlew simulateJava)
+# then in the IDE terminal run: ./gradlew simulateJava
+# (NOT the Command Palette's "WPILib: Simulate Robot Code" button — that's a Debug
+# build AdvantageKit doesn't support on desktop; simulateJava resolves to Release)
 # HALSimWS telemetry: ws://localhost:3300/wpilibws  (only while a sim is running)
 ```
 

@@ -30,9 +30,11 @@ for L in "$STAGING"/lessons/*/ ; do
 This is your pre-opened, cache-warmed WPILib Java project (GradleRIO 2026.2.1, JDK 17).
 
 - Build: Command Palette → **WPILib: Build Robot Code** (or \`./gradlew build\`).
-- Simulate (headless): **WPILib: Simulate Robot Code** (or \`./gradlew simulateJava\`).
-  Telemetry streams over HALSimWS (port 3300, path \`/wpilibws\`) to the workbench panel —
-  there is no desktop Sim GUI window in this environment.
+- Simulate: run \`./gradlew simulateJava\` in the terminal — **not** the Command Palette's
+  "WPILib: Simulate Robot Code" button, which runs a Debug build AdvantageKit doesn't
+  support on desktop and will crash a few seconds in. The real Sim GUI (Field2d,
+  mechanisms) shows in the workbench's Simulation tab; HALSimWS (port 3300,
+  path \`/wpilibws\`) is also available for external tools.
 
 Follow the lesson's **Practice** tab for the exercises. The AI assistant only knows what has
 been taught up to your current section.

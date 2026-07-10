@@ -14,4 +14,6 @@ closed-loop vehicle:
 A flat line at the target from the first instant means `kP`/`kV` are still 0 — a real loop
 visibly ramps up first.
 
-Run: **WPILib: Simulate Robot Code**, watch `Roller/velocityRotPerSec` in the telemetry panel.
+Run: `./gradlew simulateJava` in the terminal (not the Command Palette's "WPILib: Simulate
+Robot Code" button — see Lesson 1's README for why), watch `Roller/velocityRotPerSec` in
+the Simulation tab.

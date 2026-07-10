@@ -75,20 +75,29 @@ dependencies {
 
     // Desktop natives (WPILib + vendor, e.g. Phoenix 6 sim) needed by simulateJava.
     //
-    // WPILib's own first-party libs keep the real debug artifacts (wpilibJniDebug) —
-    // they exist upstream and, more importantly, OTHER debug-suffixed extensions
-    // (e.g. libhalsim_ws_serverd) dynamically link against the debug-suffixed core
-    // HAL lib (libwpiHald.so) at runtime; swapping that to a release-named build
-    // breaks their load with "cannot open shared object file", not just a resolution
-    // error. Only the VENDOR line is aliased to Release: AdvantageKit 26.0.2 does not
-    // publish a desktop debug-classified native zip at all (e.g.
-    // "akit-wpilibio-26.0.2-linuxx86-64debug.zip" 404s upstream — only the plain
-    // "linuxx86-64.zip" release build exists for that platform), which otherwise
-    // breaks dependency RESOLUTION itself for `simulateJavaDebug` — the task the
-    // WPILib VS Code extension's "Simulate Robot Code" runs by default. Vendor JNI
-    // loaders fall back gracefully to a plain (non-"d") filename, so this is safe.
+    // simulateJava (no suffix, what students/mentors should always run — see
+    // README/entrypoint.sh) resolves to Release and is fully stable: Sim GUI, HALSimWS,
+    // and AdvantageKit's native shim all load cleanly with zero native crashes.
+    //
+    // simulateJavaDebug is a DIFFERENT story and intentionally left broken rather than
+    // faked: AdvantageKit 26.0.2 has no desktop debug-classified native zip at all (e.g.
+    // "akit-wpilibio-26.0.2-linuxx86-64debug.zip" 404s upstream), and every attempt to
+    // reconcile that with real WPILib debug natives (aliasing files either direction,
+    // mixing debug/release per-library) hit a genuine native ABI crash (SIGSEGV,
+    // non-deterministic frame — pthread_mutex_lock in one run, a HALSIM callback in
+    // another) sometime after the Sim GUI window was already up and the robot loop had
+    // started. That's a real binary-compatibility gap between AdvantageKit's release-only
+    // build and WPILib's real debug build, not something fixable by faking filenames.
+    // Deliberately left as wpilibJniDebug/vendor.jniDebug (the plain, un-aliased pair) so
+    // simulateJavaDebug fails to RESOLVE with a clear dependency error immediately —
+    // that's a far better failure mode than silently building a jar that boots the Sim
+    // GUI and then crashes it a few seconds later with no explanation (which is what a
+    // "fixed" resolution + a runtime ABI crash looks like from the browser: the Sim GUI
+    // just shows "disconnected"). The VS Code extension's "Simulate Robot Code" button
+    // runs this task by default — always use `./gradlew simulateJava` (no suffix,
+    // resolves to Release) instead; see README.md / lesson READMEs.
     nativeDebug wpi.java.deps.wpilibJniDebug(wpi.platforms.desktop)
-    nativeDebug wpi.java.vendor.jniRelease(wpi.platforms.desktop)
+    nativeDebug wpi.java.vendor.jniDebug(wpi.platforms.desktop)
     simulationDebug wpi.sim.enableDebug()
 
     nativeRelease wpi.java.deps.wpilibJniRelease(wpi.platforms.desktop)
@@ -107,7 +116,9 @@ test {
 // The real desktop Sim GUI (Glass/ImGui) — runs on the container's headless Xvfb
 // display (entrypoint.sh), captured by x11vnc and streamed to the browser via
 // noVNC. HALSimWS (port 3300, /wpilibws) stays enabled too, confirmed reachable
-// from outside the container in the Day-0 spike.
+// from outside the container in the Day-0 spike. Both fully stable under
+// `simulateJava`/`simulateJavaRelease` — see the nativeDebug comment above for why
+// `simulateJavaDebug` specifically is not supported.
 wpi.sim.addGui().defaultEnabled = true
 wpi.sim.addWebsocketsServer().defaultEnabled = true
 wpi.sim.addDriverstation().defaultEnabled = true

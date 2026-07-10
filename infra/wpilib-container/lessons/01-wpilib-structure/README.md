@@ -13,9 +13,12 @@ Read these first — they are the shape every subsystem in this course follows:
   - `RollerIOSim.java` — **simulated** hardware: a `DCMotorSim`.
   - `RollerSubsystem.java` — talks only to `RollerIO`, logs inputs each `periodic()`.
 
-**Run it:** Command Palette -> **WPILib: Simulate Robot Code** (or `./gradlew simulateJava`).
-Enable Teleop, hold controller **A**, and watch `Roller/velocityRotPerSec` stream in the
-workbench telemetry panel (HALSimWS, port 3300).
+**Run it:** in the terminal, `./gradlew simulateJava`. **Don't** use the Command Palette's
+**WPILib: Simulate Robot Code** button — it runs a Debug build variant that AdvantageKit
+doesn't support on desktop and will crash the simulation a few seconds in. `simulateJava`
+(no suffix) runs the Release build, which is what you want and is fully stable. Enable
+Teleop, hold controller **A**, and watch `Roller/velocityRotPerSec` in the Simulation tab,
+or stream via HALSimWS (port 3300).
 
 Your Lesson 1 practice: trace how `Main -> Robot -> RobotContainer -> Subsystem` fit together,
 and add a second mechanism following the same `roller/` file layout.
