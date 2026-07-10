@@ -6,9 +6,9 @@ import { LessonToc } from "@/components/content/LessonToc";
 import { WpilibWorkbench } from "@/components/embeds/WpilibWorkbench";
 import { AiAssistantPanel } from "@/components/embeds/AiAssistantPanel";
 import { lessonContent } from "@/lib/lesson-content";
+import { useStudentId } from "@/lib/student-id";
 import type { LessonMeta } from "@/lib/types";
 
-const DEMO_STUDENT_ID = "demo-student";
 const LECTURE_CONTAINER_ID = "lesson-lecture-content";
 const PRACTICE_CONTAINER_ID = "lesson-practice-content";
 
@@ -25,6 +25,7 @@ const PRACTICE_CONTAINER_ID = "lesson-practice-content";
  */
 export function LessonContentClient({ meta }: { meta: LessonMeta }) {
   const mode = useLessonMode();
+  const studentId = useStudentId();
   const [practiceMounted, setPracticeMounted] = React.useState(mode === "practice");
 
   React.useEffect(() => {
@@ -60,7 +61,13 @@ export function LessonContentClient({ meta }: { meta: LessonMeta }) {
             <Practice />
 
             <div className="mt-8 space-y-6">
-              <WpilibWorkbench lessonId={meta.id} studentId={DEMO_STUDENT_ID} mode="editor+sim" />
+              {studentId ? (
+                <WpilibWorkbench lessonId={meta.id} studentId={studentId} mode="editor+sim" />
+              ) : (
+                <div className="flex min-h-[420px] items-center justify-center rounded-lg border border-slate-300 bg-slate-50 text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
+                  Loading your workbench…
+                </div>
+              )}
               <AiAssistantPanel
                 lessonId={meta.id}
                 sectionId={practiceSection?.id ?? meta.sections[0]?.id ?? "unknown-section"}
