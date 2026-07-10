@@ -25,7 +25,7 @@ and gets ported into the app's content layer in Phase 3.
 | Styling | Tailwind CSS v4 + Radix/shadcn-style headless primitives |
 | Lecture/practice content | MDX (`lecture.mdx`, `practice.mdx`) + a typed `meta.ts` per lesson for structured data (agenda, objectives, exercises, AI-assistant context — see §5) |
 | Client state | No global store. URL search param for lecture/practice mode; `localStorage` for progress; a small non-React pub/sub store for the embed bridge (§4.3) |
-| WPILib dev environment | Per-student `code-server` containers + a small orchestrator service (§4) — **decision below** |
+| WPILib dev environment | Per-student `code-server` sessions running as on-demand Vercel Sandbox microVMs (§4) — **decision below** |
 | AI assistant | Claude Sonnet 5 via a Next.js Route Handler, streamed (§5) |
 
 ## 3. Site structure & routing
@@ -59,40 +59,50 @@ an explicit mentor call after weighing the tradeoff (see that doc's §3 tradeoff
 zero local setup and full in-browser editing/build/sim, at the cost of running real
 infrastructure on class day and resting on assumptions that are not WPILib-documented.
 
-**This changes the "no backend" assumption in the original web-architecture draft.** The
-project now includes a second, non-Next.js service:
+**Revision (superseding the original VPS-orchestrator design below the line): Vercel
+Sandbox, not a mentor-run VPS.** The original design (kept in git history / superseded
+text further down for context) ran a small always-on orchestrator + persistent Docker
+container fleet on a VPS the mentor had to provision, because Vercel's serverless
+Functions can't host persistent Docker containers. **Vercel Sandbox** (GA since this was
+written) removes that constraint: it boots the *same* `wpilib-lesson` container image
+(now built and pushed as an OCI image to **Vercel Container Registry**, VCR — see
+`infra/wpilib-container/Dockerfile`) as an on-demand, ephemeral Firecracker microVM,
+directly from a Vercel Route Handler, with no separate host to provision, patch, or size
+ahead of a class:
 
 ```
 Student browser (anywhere on the public internet — site is a public Vercel deployment)
    └─ Next.js lesson page (Vercel)
-        └─ <WpilibWorkbench lessonId studentId mode /> (iframe + WS)
-               │  base URL from NEXT_PUBLIC_WPILIB_ORCHESTRATOR_URL
-               └─ Orchestrator service (separate small Node service, NOT part of the Next.js
-                  app, NOT deployable to Vercel — runs on the mentor's own VPS, since it must
-                  hold persistent Docker containers) reachable over public HTTPS
-                     ├─ issues short-lived auth tokens, tracks (studentId, lessonId) → container
-                     ├─ reverse-proxies iframe traffic to the student's code-server container
-                     ├─ reverse-proxies a WebSocket to that container's HALSimWS port
-                     └─ reverse-proxies the container's noVNC (Sim GUI) port, HTTP + WS
-                            └─ per-student container: code-server, JDK 17, warmed GradleRIO/Maven
-                               cache, wpilibsuite.vscode-wpilib + redhat.java +
-                               vscjava.vscode-java-debug + vscjava.vscode-gradle (Open VSX),
-                               lesson template pre-opened, HALSimWS enabled, plus the real
-                               desktop Sim GUI (Glass/ImGui) on a headless Xvfb display,
-                               captured by x11vnc and served to the browser via noVNC
+        └─ <WpilibWorkbench lessonId studentId mode /> (iframe + WS, URLs below)
+               └─ POST /api/workbench-session { studentId, lessonId }  (same-origin, Vercel Function)
+                     └─ @vercel/sandbox SDK: Sandbox.getOrCreate({ name: `wpilib-<studentId>-<lessonId>`,
+                        image: "wpilib-lesson:latest" (resolved against VCR for this project),
+                        ports: [8080, 3300, 6080] })
+                            └─ per-student Firecracker microVM, booted from the VCR image, running:
+                               code-server, JDK 17, warmed GradleRIO/Maven cache,
+                               wpilibsuite.vscode-wpilib + redhat.java + vscjava.vscode-java-debug +
+                               vscjava.vscode-gradle (Open VSX), lesson template pre-opened,
+                               HALSimWS enabled, plus the real desktop Sim GUI (Glass/ImGui) on a
+                               headless Xvfb display, captured by x11vnc and served via noVNC
+               ◄── { editorUrl, simUrl, halsimwsUrl, expiresAt } — sandbox.domain(port) per exposed
+                   port; the route hands these straight back, the browser connects to them directly
 ```
 
-**Revised deployment decision:** the Next.js app is a **public Vercel deployment**, not
-run locally on a classroom machine as the original draft assumed. Since Vercel is
-serverless and cannot host persistent Docker containers, the orchestrator + container fleet
-runs separately on **the mentor's own VPS**, reachable over the public internet (not a
-classroom LAN) at a URL configured via `NEXT_PUBLIC_WPILIB_ORCHESTRATOR_URL`. Expected
-scale: **10+ concurrent students** sharing that one VPS's container fleet — the
-orchestrator must be sized and rate-limited for that (see
-`services/wpilib-orchestrator/README.md` for sizing guidance), and, because the
-orchestrator is now reachable by anyone who finds the URL rather than just people in a
-physical classroom, auth/token validation and per-token concurrency caps are load-bearing,
-not a nice-to-have. CORS on the orchestrator must allow the Vercel deployment's origin.
+Each exposed port gets its **own public HTTPS domain directly from Sandbox** (`sandbox
+.domain(port)`) — there is no reverse proxy and no bearer-token-in-URL scheme to design:
+the microVM boundary *is* the isolation, and the only thing worth keeping same-origin is
+the Sandbox SDK credential (Vercel OIDC token / access token) itself, which
+`/api/workbench-session` holds server-side and never exposes to the client. Sandboxes are
+**persistent by default** (filesystem snapshotted on stop, restored on resume), so
+`Sandbox.getOrCreate` with a deterministic `wpilib-<studentId>-<lessonId>` name gives each
+student a resumable session across page reloads without the app tracking any state of its
+own. Docker's `ENTRYPOINT`/`CMD` are **not** run for custom Sandbox images — the route
+explicitly `runCommand()`s `entrypoint.sh` (detached) after create/resume.
+
+**Revised deployment decision (still holds):** the Next.js app is a **public Vercel
+deployment**. Unlike the superseded VPS design, the WPILib environment now deploys
+*alongside* it as Vercel Sandbox + Container Registry — no second host, no CORS
+configuration, no VPS sizing/load-testing exercise before a live class (§9, §10).
 
 Java-only (no C++ track) — this sidesteps the one confirmed landmine: the Microsoft
 C/C++ extension's license lockdown against non-Microsoft VS Code builds, which does not
@@ -114,7 +124,6 @@ interface WpilibWorkbenchProps {
   lessonId: string;
   studentId: string;              // or session id from auth
   mode: "editor" | "editor+sim";  // controls whether the Simulation tab renders
-  authToken?: string;             // short-lived, backend-issued — never a bare guessable session id
   onStatusChange?: (status: "queued" | "starting" | "ready" | "error") => void;
   onError?: (reason: string) => void;
   className?: string;
@@ -122,22 +131,38 @@ interface WpilibWorkbenchProps {
 }
 ```
 
-The component owns three connections via the orchestrator's proxy: an iframe to the
-code-server UI ("Editor" tab), a second iframe running noVNC's chromeless client against
-the container's real desktop Sim GUI ("Simulation" tab — the actual Field2d/mechanism
-window, not raw telemetry text), and a separate WebSocket to HALSimWS (only drives the
-Simulation tab's status dot and `WorkspaceSnapshot.lastRunState`, no longer rendered as a
-frame log). Both iframes stay mounted once the session is `ready`; only visibility toggles
-between tabs, so switching tabs never forces a VNC reconnect or loses editor state.
-Reconnect affordance required for idle-timeout container reclamation ("session expired,
-click to resume"), not a dead iframe.
+`authToken` from the pre-Sandbox design is gone: there's no orchestrator secret to keep
+off the client and no bearer token embedded in a proxy URL to construct. The component
+POSTs `{ studentId, lessonId }` to the same-origin `/api/workbench-session` route, which
+holds the Sandbox SDK credential server-side and responds with the sandbox's own URLs:
 
-The orchestrator's proxy contract for the Sim GUI channel: `GET /vnc/<token>(/path)?` →
-container's noVNC HTTP port, prefix stripped; `WS /vnc/<token>/websockify` → the same
-container port's websocket tunnel (path-agnostic; websockify doesn't route on it). The
-component builds this URL itself from the token (`/vnc/<token>/vnc_lite.html?autoconnect=
-true&resize=scale&reconnect=true&path=<urlencoded vnc/<token>/websockify>`) rather than
-receiving it from the session-creation response — same pattern as `halsimwsPath` today.
+```ts
+// POST /api/workbench-session response body
+type WorkbenchSessionResponse =
+  | {
+      status: "ready" | "starting";
+      sandboxId: string;
+      editorUrl: string;    // sandbox.domain(8080) — code-server
+      simUrl: string;       // sandbox.domain(6080) + noVNC's vnc_lite.html query string
+      halsimwsUrl: string;  // wss:// + sandbox.domain(3300) + /wpilibws
+      expiresAt: number;    // epoch ms; sandbox session timeout
+    }
+  | { status: "error"; code: string; error: string };
+```
+
+The component owns three connections, now straight to the sandbox's own URLs rather than
+through a proxy: an iframe to the code-server UI ("Editor" tab), a second iframe running
+noVNC's chromeless client against the sandbox's real desktop Sim GUI ("Simulation" tab —
+the actual Field2d/mechanism window, not raw telemetry text) using `simUrl` as-is, and a
+separate WebSocket to `halsimwsUrl` (only drives the Simulation tab's status dot and
+`WorkspaceSnapshot.lastRunState`, not rendered as a frame log). Both iframes stay mounted
+once the session is `ready`; only visibility toggles between tabs, so switching tabs never
+forces a VNC reconnect or loses editor state. A `202 { status: "starting" }` response means
+`Sandbox.getOrCreate` resolved but code-server hasn't answered yet inside the route's own
+bounded wait (see `app/api/workbench-session/route.ts`); the component polls the same
+(idempotent) route until `"ready"` or a client-side retry budget elapses. Past
+`expiresAt`, the component flags the session `expired` client-side and offers "resume"
+(re-POSTing resumes the same persistent sandbox by name) rather than a dead iframe.
 
 **Bridge note carried over from the original draft:** the embed should still read/write
 the shared `WorkspaceSnapshot` store (§4.3 below) so the AI assistant can be told "what
@@ -156,18 +181,21 @@ interface WorkspaceSnapshot {
 }
 ```
 
-### What must happen before class (mentor-facing, updated for the VPS/public deployment)
+### What must happen before class (mentor-facing, updated for Vercel Sandbox)
 
-- Pre-pull/build the container image on the VPS that runs the orchestrator (§9) — this
-  replaces the original draft's "classroom-local machine" assumption now that the site is
-  publicly deployed; the VPS is reachable over the public internet, not a LAN, so its own
-  network reliability/bandwidth is now what matters instead of a WAN dependency.
-- Size the VPS to the expected concurrent load (10+ students, §9) — RAM/CPU per
-  concurrent `code-server` + Gradle session is not yet benchmarked, only estimated from the
-  Day-0 spike's single-session numbers (`docs/drafts/day0-spike-results.md` §6).
+- Build and push a current `wpilib-lesson` image to Vercel Container Registry before
+  class (§9) — there's no VPS to pre-provision, but the image still needs to exist in VCR;
+  a stale/missing image fails every `Sandbox.create()` call for the whole class at once.
+- Confirm `vercel env pull` / the deployed project's Sandbox credentials are current
+  (OIDC tokens expire after 12h locally; production/Vercel-hosted auth is automatic) — see
+  `.env.local.example`.
+- Concurrent-load behavior (10+ students, each getting their own Sandbox microVM) has not
+  been load-tested in this environment beyond a single manually-created sandbox (§10) —
+  Vercel Sandbox capacity/concurrency limits are plan-dependent; confirm the project's plan
+  covers the expected classroom size before relying on it live.
 - Keep the local-install fallback lesson-guide mode available for the whole class if
-  the VPS/orchestrator is unreachable or overloaded, or per-student if someone prefers
-  their own install.
+  Sandbox creation is failing or overloaded, or per-student if someone prefers their own
+  install.
 
 ## 5. AI teaching assistant
 
@@ -279,42 +307,49 @@ MDX + `meta.ts` is Phase 3 work per lesson, not new authoring.
 ## 8. Folder structure
 
 ```
-app/                app router pages/layouts
+app/                app router pages/layouts, incl. app/api/workbench-session (§4)
 components/         layout/ lesson/ content/ embeds/ ui/
 content/lessons/    MDX + meta.ts per lesson (see §6)
 lib/                types.ts, workspace-store.ts, progress-store.ts, lessons.ts
 public/             diagrams/, images/
-services/
-  wpilib-orchestrator/   the separate Node service from §4 — NOT part of the Next.js app
 infra/
+  wpilib-container/      production `wpilib-lesson` image + lesson templates, pushed to
+                          Vercel Container Registry — see its Dockerfile (§4, §9)
   wpilib-spike/          Day-0 spike scripts/Dockerfile (throwaway, kept for reuse)
 docs/
   drafts/            Phase 1 design docs (source of truth for the *why*; this file for the *what*)
 ```
 
+There is no `services/wpilib-orchestrator/` anymore — Vercel Sandbox (§4) replaced the
+separate Node orchestrator service and the VPS it ran on; `app/api/workbench-session` is
+the entire "backend" for the WPILib embed now, and it ships as part of the normal Next.js
+app on Vercel.
+
 ## 9. Deployment
 
 **Revised from the original draft** (see §4/§5 decision notes): the site is a **public
-Vercel deployment**, not a local-only tool.
+Vercel deployment**, not a local-only tool — and, as of the Vercel Sandbox migration (§4),
+a **single-deployment** one: there is no second host to provision.
 
 - **Next.js app → Vercel.** Lesson content, the AI assistant route handler
-  (`/api/assistant`), and the `WpilibWorkbench`/`AiAssistantPanel` UI all ship as the
-  normal Vercel deployment. Do not statically export (`next export`) — the assistant route
-  needs a real server runtime. `ANTHROPIC_API_KEY` is optional in this environment (BYOK is
-  the default, §5); `NEXT_PUBLIC_WPILIB_ORCHESTRATOR_URL` must be set to the orchestrator's
-  public URL (below).
-- **WPILib orchestrator + container fleet → the mentor's own VPS**, not Vercel. This is the
-  one piece that cannot be serverless: it holds persistent per-student Docker containers.
-  Run it on a VPS the mentor controls, in front of a reverse proxy (Caddy/nginx) doing TLS
-  termination (Let's Encrypt), with CORS configured to allow the Vercel deployment's
-  origin. Expected load: **10+ concurrent students** — see
-  `services/wpilib-orchestrator/README.md` for the concurrency cap / VPS sizing guidance.
-  Because this host is now reachable from the public internet rather than a trusted
-  classroom LAN, its auth-token validation and per-token container-start limits are a hard
-  requirement, not a nice-to-have.
-- Keep the local-install fallback lesson-guide mode available regardless — if the VPS is
-  unreachable or overloaded, students should still be able to follow along with a locally
-  installed WPILib toolchain.
+  (`/api/assistant`), the WPILib session route (`/api/workbench-session`), and the
+  `WpilibWorkbench`/`AiAssistantPanel` UI all ship as the normal Vercel deployment. Do not
+  statically export (`next export`) — both route handlers need a real server runtime.
+  `ANTHROPIC_API_KEY` is optional in this environment (BYOK is the default, §5).
+- **WPILib dev environment → Vercel Sandbox + Vercel Container Registry**, not a
+  mentor-run VPS. Push `infra/wpilib-container`'s image to VCR (see that Dockerfile's
+  header comment for the exact `docker buildx` command — zstd compression, `linux/amd64`,
+  and note VCR's 500 MB-per-compressed-layer limit, which is why that Dockerfile is a
+  multi-stage build rather than one flat `docker build`). `app/api/workbench-session`
+  authenticates to the Sandbox SDK automatically when deployed on Vercel (OIDC); no
+  reverse proxy, no TLS termination to configure, no CORS to open up, no separate host to
+  patch or size ahead of a class. Expected load: **10+ concurrent students**, each getting
+  their own Sandbox microVM — see `.env.local.example` for `WPILIB_SANDBOX_VCPUS` /
+  `WPILIB_SANDBOX_TIMEOUT_MS`, and confirm the Vercel plan's Sandbox concurrency/usage
+  limits cover the expected classroom size (not yet load-tested here, §10).
+- Keep the local-install fallback lesson-guide mode available regardless — if Sandbox
+  creation is failing or overloaded, students should still be able to follow along with a
+  locally installed WPILib toolchain.
 
 ## 10. Open items to confirm during Phase 3
 
@@ -324,12 +359,28 @@ Vercel deployment**, not a local-only tool.
 2. Exact `lessonId`/`sectionId` values, once lesson content is ported into `content/lessons/`.
 3. Whether `CodeBlock`'s syntax highlighter/theme should be shared with whatever the
    WPILib embed's editor uses, for visual consistency (flagged by the AI assistant draft).
-4. **VPS sizing** — the Day-0 spike measured only a single cold session; real concurrent
-   RAM/CPU headroom for 10+ simultaneous `code-server` + Gradle sessions on one VPS is not
-   yet load-tested (no multi-container environment available during Phase 3 build-out).
-   Mentor should load-test with the real target VPS before relying on it for a live class.
+4. **Sandbox concurrency at classroom scale** — the Vercel Sandbox migration (§4/§9) was
+   verified end-to-end for a *single* sandbox (create → code-server responds →
+   stop/resume), not 10+ concurrent ones. Vercel Sandbox concurrency/usage limits are
+   plan-dependent; confirm the deployed project's plan against expected classroom size
+   before relying on it live. This replaces the old "VPS sizing" open item — there's no
+   VPS left to size, but the underlying question (does this hold up at real classroom
+   concurrency) is still open.
 5. **Access control for the public deployment** — currently: AI assistant is BYOK (no
-   platform-side cost exposure), and the workbench relies on the orchestrator's
-   auth-token + per-token concurrency caps to bound container-spinning abuse. No login/
-   account system exists. If abuse becomes a problem in practice, revisit toward a shared
-   class code or real auth (flagged, not yet needed as of this writing).
+   platform-side cost exposure), and the workbench relies on Vercel Sandbox's own
+   per-project limits plus `WPILIB_SANDBOX_VCPUS`/`WPILIB_SANDBOX_TIMEOUT_MS` to bound
+   sandbox-spinning abuse. No login/account system exists, and `/api/workbench-session`
+   does not itself rate-limit distinct `studentId`s. If abuse becomes a problem in
+   practice, revisit toward a shared class code or real auth (flagged, not yet needed as
+   of this writing).
+6. **`infra/wpilib-container/Dockerfile`'s multi-stage/partition-gradle-cache.sh split**
+   (§9) bin-packs the warmed `~/.gradle` cache into `NUM_BINS=32` fixed COPY layers
+   (64 MiB cap each) so no single layer exceeds VCR's 500 MB compressed-layer cap. The
+   cap is set well below 500 MB, not just under it: pushing from this environment hit
+   real intermittent mid-upload connection resets (both plain `docker push` and `crane
+   push` through the documented flaky international proxy), and smaller/faster individual
+   blob uploads finish inside one reliable connection window far more reliably than a
+   200-400 MB one does — that, not the 500 MB registry limit itself, is what drove 64 MiB.
+   A future dependency bump that meaningfully grows the cache, or a more reliable push
+   path, could justify raising `NUM_BINS`/lowering the per-bin count again (both the
+   script and the Dockerfile's `runtime` stage COPY list need to move together).

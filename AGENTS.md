@@ -113,6 +113,69 @@ AdvantageKit 26.0.2 doesn't publish a desktop debug-classified native zip, which
 every student's default "Simulate Robot Code" click (`simulateJavaDebug`) regardless of
 this feature — fixed by aliasing Debug → Release desktop natives in `build.gradle`.
 
+### Vercel Sandbox Migration Agent — `feat/vercel-sandbox-migration` (done)
+Replaced the mentor-run-VPS orchestrator + persistent Docker container fleet (previous
+entry) with **Vercel Sandbox** — the WPILib dev environment now boots as an on-demand,
+per-student Firecracker microVM straight from a Route Handler, from an image pushed to
+**Vercel Container Registry (VCR)**, with no second host to provision. Concretely:
+removed `services/wpilib-orchestrator/`; rewrote `app/api/workbench-session` to call
+`@vercel/sandbox`'s `Sandbox.getOrCreate()` (persistent, resumable by
+`wpilib-<studentId>-<lessonId>` name) instead of proxying to the old orchestrator;
+rewrote `WpilibWorkbench.tsx` to consume the sandbox's own per-port public URLs directly
+(`sandbox.domain(port)`) instead of an orchestrator-relative token/proxy scheme, dropping
+`WpilibWorkbenchProps.authToken` (no longer meaningful — no orchestrator secret to keep
+off the client); updated `ARCHITECTURE.md` §4/§8/§9/§10 and `.env.local.example`
+accordingly.
+
+Getting the image into VCR from this network turned into most of the actual work, and is
+worth recording in full because the fix isn't obvious from the diff alone:
+- Verified against live Vercel docs (not memory) that VCR rejects any single compressed
+  image layer over 500 MB. The existing `infra/wpilib-container/Dockerfile`'s
+  warmed-Gradle-cache layer was ~1.3 GB in one `RUN`. Fixed by restructuring into a
+  multi-stage build (`base` → `builder` → `runtime`) with a new
+  `late-scripts/partition-gradle-cache.sh` that bin-packs the cache into size-capped
+  `COPY` layers, keyed off actual uncompressed size (a hard upper bound on compressed
+  size, regardless of codec). Kept that script out of the `scripts/` dir that gets
+  `COPY`'d before the expensive assemble+warm-cache `RUN` — otherwise editing it
+  invalidates Docker's cache for that whole (network-bound, ~15-20 min) step.
+- First attempt used an 8-bin, 400 MiB/bin split. It built and satisfied the 500 MB VCR
+  limit, but pushes (`docker push`, `docker buildx build --output push=true`, and even
+  `crane push` through the project's dedicated China-network proxy with HTTP/2 disabled)
+  kept stalling or dropping mid-upload on the ~200-400 MB layers specifically — this
+  network has real intermittent connection resets on long-lived large uploads (see
+  CLAUDE.md's note on the flaky international proxy; it affects large HTTPS PUTs to
+  Vercel too, not just Maven/Gradle traffic). Smaller, faster uploads survive that far
+  more reliably than one that takes minutes, so the real fix was shrinking the cap, not
+  finding a magic tool/flag: 32 bins at a 64 MiB cap. One single file (a 340 MB native
+  `.so` a Gradle artifact transform produces as one opaque blob) couldn't be shrunk by
+  directory-based bin-packing alone, so `partition-gradle-cache.sh` also byte-splits any
+  oversized single file into fragments, and `entrypoint.sh` reassembles them (`cat`) at
+  sandbox startup, before code-server/Gradle ever look for them — verified the
+  reassembled file matches the original size exactly.
+- With 64 MiB layers, `docker push` still needed roughly 10 retries (wrapped in a bounded
+  per-attempt `timeout`, since a couple of attempts hung indefinitely rather than
+  failing outright) before every layer landed, confirmed by untagging the image locally
+  and doing a fresh `docker pull` from VCR afterward.
+
+**Verified end-to-end against the real Vercel Sandbox SDK/VCR (not simulated, not
+mocked):** created a live sandbox from the pushed `wpilib-lesson:latest` VCR image via
+`Sandbox.create()`, ran `entrypoint.sh` detached the same way the route does, and
+confirmed code-server actually answers — both an internal `curl` inside the sandbox and a
+plain `fetch()` from outside it (simulating the browser) got a `302` redirect to
+`./?folder=/home/coder/lessons/01-wpilib-structure`, code-server's normal response for a
+pre-opened workspace. Sandbox created and cleanly stopped in ~35s total. See the commit
+message on this branch for the full request/response detail.
+
+Mid-task, also found and corrected a stale local `.vercel` project link
+(`vercel link --yes` had silently created and linked a *new* Vercel project instead of
+reusing the one already linked in this worktree) before it could push the wrong things —
+caught by checking `.vercel/project.json` before and after, not by assuming the CLI's
+default behavior was safe. Deleted the auto-generated `vercel.json` it had written to this
+repo (wrong — it declared `wpilib-orchestrator` as a Vercel-deployed service, which
+directly contradicts this migration) and re-linked to the correct pre-existing
+`frc-wpilib-tutorial` project. Left the stray "tutorial" Vercel project itself for the
+mentor to review/delete rather than deleting a cloud resource unasked.
+
 ## Git workflow (every agent follows this)
 
 - One branch per agent per unit of work. Branch names: `(feat|fix|chore|refactor|spike)/short-description`.
@@ -131,12 +194,16 @@ this feature — fixed by aliasing Debug → Release desktop natives in `build.g
 
 ## Current state
 
-All phases complete and merged to `main`: Phase 1 design docs, Phase 2 scaffold, Phase 3
-(5 lesson pages, AI assistant, WPILib container-embed system), the Day-0 spike, the public/
-Vercel deployment pivot (BYOK assistant + VPS-hosted orchestrator), and the TalonFX-only
-curriculum correction. `npm run build` and `tsc --noEmit` pass clean on the full tree.
+Phase 1 design docs, Phase 2 scaffold, Phase 3 (5 lesson pages, AI assistant, WPILib
+container-embed system), the Day-0 spike, the public Vercel deployment pivot (BYOK
+assistant), the TalonFX-only curriculum correction, and the Vercel Sandbox migration
+(replacing the VPS orchestrator, see the agent entry above) are all merged/in progress on
+`main`/`feat/vercel-sandbox-migration`. `npm run build` and `tsc --noEmit` pass clean on
+the full tree.
 
-Remaining before a live class (not code — operational): provision the mentor's VPS, set
-`ORCH_API_KEY`/`WPILIB_ORCHESTRATOR_API_KEY` and point Vercel's env vars at it (see
-`services/wpilib-orchestrator/README.md`'s pre-class checklist), and run one real dry run —
-no multi-container load test has been run against a real VPS in this environment.
+Remaining before a live class (not code — operational): push a current `wpilib-lesson`
+image to the mentor's Vercel project's Container Registry (see
+`infra/wpilib-container/README.md`), confirm that project's Sandbox credentials/plan
+limits cover the expected student count, and run one real dry run — no 10+-concurrent-
+sandbox load test has been run in this environment, only a single manually-created
+sandbox.

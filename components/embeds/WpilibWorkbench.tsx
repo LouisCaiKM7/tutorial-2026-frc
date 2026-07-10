@@ -6,90 +6,62 @@ import type { WpilibWorkbenchProps, WpilibWorkbenchStatus } from "@/lib/types";
 
 /**
  * Real WpilibWorkbench (ARCHITECTURE.md §4). Owns THREE connections to the student's
- * per-session code-server container, all via the orchestrator's reverse proxy:
+ * per-session Vercel Sandbox (a Firecracker microVM booted from the `wpilib-lesson`
+ * image, provisioned on demand by the same-origin `/api/workbench-session` route — no
+ * more mentor-run VPS orchestrator or reverse-proxy token scheme; the sandbox exposes
+ * its own public HTTPS URL per port directly, and the browser talks to those URLs):
  *
  *   1. an <iframe> to the code-server IDE (HTTP + its own websockets) — "Editor" tab.
- *   2. an <iframe> running noVNC's chromeless client against the container's headless
+ *   2. an <iframe> running noVNC's chromeless client against the sandbox's headless
  *      X display (the real WPILib Sim GUI, captured by VNC) — "Simulation" tab. Both
  *      iframes stay mounted at all times once the session is ready; only visibility is
  *      toggled between tabs, so switching tabs never forces a VNC reconnect or blows
  *      away code-server's in-memory editor state.
  *   3. a SEPARATE WebSocket to HALSimWS telemetry (port 3300 /wpilibws) — only when
  *      mode === "editor+sim"; it connects once the student actually runs a simulation.
- *      It no longer renders a raw frame log — it just drives the "Simulation" tab's
- *      status dot and the shared WorkspaceSnapshot's lastRunState.
+ *      It doesn't render a raw frame log — it just drives the "Simulation" tab's status
+ *      dot and the shared WorkspaceSnapshot's lastRunState.
  *
- * Lifecycle (queued -> starting -> ready -> error) comes from the orchestrator over
- * Server-Sent Events, surfaced through onStatusChange/onError. Idle-timeout container
- * reclamation shows a "session expired, resume" affordance rather than a dead iframe.
+ * Lifecycle (queued -> starting -> ready -> error): `/api/workbench-session` creates or
+ * resumes the sandbox and waits briefly (bounded, see the route) for code-server to
+ * actually answer before responding. If it isn't ready yet the route returns 202
+ * `{ status: "starting" }` with the same URLs (they're valid as soon as the sandbox's
+ * ports are registered, even before the process inside is listening) and this component
+ * polls the same route — which is idempotent, `Sandbox.getOrCreate` — until it flips to
+ * "ready" or a bounded retry budget runs out.
  *
  * The shared WorkspaceSnapshot store is written so AiAssistantPanel keeps working exactly
  * as it did against the stub (it can't read cross-origin iframe file contents, so those
  * fields degrade gracefully — see ARCHITECTURE.md §4.3).
  */
 
-const ORCH_BASE = (
-  process.env.NEXT_PUBLIC_WPILIB_ORCHESTRATOR_URL ?? "http://localhost:9800"
-).replace(/\/+$/, "");
-
-function toWs(base: string): string {
-  return base.replace(/^http/, "ws");
-}
-
 interface SessionInfo {
-  token: string;
-  iframeUrl: string;
-  halsimwsPath: string;
-  eventsUrl: string;
-  statusUrl: string;
-  vncUrl: string;
+  sandboxId: string;
+  editorUrl: string;
+  simUrl: string;
+  halsimwsUrl: string;
+  expiresAt: number;
 }
 
-/** Build session URLs from a token we were handed (server-issued authToken path). */
-function sessionFromToken(token: string): SessionInfo {
-  return {
-    token,
-    iframeUrl: `/s/${token}`,
-    halsimwsPath: `/halsim/${token}`,
-    eventsUrl: `/api/session/${token}/events`,
-    statusUrl: `/api/session/${token}/status`,
-    // noVNC's chromeless client, auto-connecting back through the orchestrator's own
-    // reverse proxy — see the /vnc/<token>/{*, websockify} contract in ARCHITECTURE.md §4.
-    vncUrl: `/vnc/${token}/vnc_lite.html?autoconnect=true&resize=scale&reconnect=true&path=${encodeURIComponent(
-      `vnc/${token}/websockify`
-    )}`,
-  };
-}
+type SessionResponse =
+  | ({ status: "ready" | "starting" } & SessionInfo)
+  | { status: "error"; code: string; error: string };
 
-/**
- * Obtain a session token. Tries the same-origin server route first (secure, Vercel-friendly),
- * then falls back to a direct orchestrator POST (dev / classroom-LAN without a server issuer).
- */
-async function issueToken(studentId: string, lessonId: string): Promise<string> {
-  const payload = JSON.stringify({ studentId, lessonId });
-  try {
-    const res = await fetch("/api/workbench-session", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: payload,
-    });
-    if (res.ok) {
-      const body = (await res.json()) as { authToken?: string };
-      if (body.authToken) return body.authToken;
-    }
-    // 404 (route absent) or other -> fall through to the direct orchestrator call.
-  } catch {
-    /* same-origin route unavailable; try the orchestrator directly */
-  }
+const POLL_INTERVAL_MS = 3000;
+const MAX_POLL_ATTEMPTS = 15; // ~45s of polling on top of the route's own bounded wait
 
-  const res = await fetch(`${ORCH_BASE}/api/session`, {
+async function requestSession(studentId: string, lessonId: string): Promise<SessionResponse> {
+  const res = await fetch("/api/workbench-session", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: payload,
+    body: JSON.stringify({ studentId, lessonId }),
   });
-  if (!res.ok) throw new Error(`orchestrator returned ${res.status}`);
-  const body = (await res.json()) as { authToken: string };
-  return body.authToken;
+  const body = (await res.json()) as SessionResponse;
+  if (!res.ok && body.status !== "starting") {
+    if (body.status === "error") return body;
+    return { status: "error", code: "http_error", error: `workbench-session returned ${res.status}` };
+  }
+  return body;
 }
 
 interface SimTelemetry {
@@ -102,7 +74,6 @@ export function WpilibWorkbench({
   lessonId,
   studentId,
   mode,
-  authToken,
   onStatusChange,
   onError,
   className,
@@ -134,69 +105,56 @@ export function WpilibWorkbench({
     if (next === "error" && reason) onErrorRef.current?.(reason);
   }, []);
 
-  // --- 1) Provision (or attach to) a session, then subscribe to status via SSE. ---
+  // --- 1) Provision (or resume) the sandbox, polling until code-server answers. ---
   React.useEffect(() => {
     let cancelled = false;
-    let events: EventSource | null = null;
     setExpired(false);
     setStatus("queued");
     setSession(null);
 
     async function attach() {
-      try {
-        let info: SessionInfo;
-        if (authToken) {
-          // Preferred production path: a token already issued server-side (props).
-          info = sessionFromToken(authToken);
-        } else {
-          // Otherwise issue one now. Prefer the same-origin server route (keeps the
-          // orchestrator secret + container-spawning off the public client, works on
-          // Vercel); fall back to a direct orchestrator POST for dev/LAN setups.
-          const token = await issueToken(studentId, lessonId);
-          info = sessionFromToken(token);
+      applyStatus("starting");
+      for (let attempt = 0; attempt <= MAX_POLL_ATTEMPTS; attempt++) {
+        if (cancelled) return;
+        let result: SessionResponse;
+        try {
+          result = await requestSession(studentId, lessonId);
+        } catch (err) {
+          if (!cancelled) {
+            applyStatus("error", err instanceof Error ? err.message : String(err));
+          }
+          return;
         }
         if (cancelled) return;
-        setSession(info);
 
-        events = new EventSource(`${ORCH_BASE}${info.eventsUrl}`);
-        events.onmessage = (ev) => {
-          if (cancelled) return;
-          try {
-            const data = JSON.parse(ev.data) as {
-              status: WpilibWorkbenchStatus;
-              errorReason?: string;
-            };
-            applyStatus(data.status, data.errorReason);
-          } catch {
-            /* ignore malformed frames */
-          }
-        };
-        events.onerror = () => {
-          // The stream dropped. If the token is gone (idle reclamation), the status
-          // endpoint 404s -> treat as expired and offer reconnect.
-          void fetch(`${ORCH_BASE}${info.statusUrl}`)
-            .then((r) => {
-              if (!cancelled && r.status === 404) {
-                setExpired(true);
-                onErrorRef.current?.("session expired — container reclaimed after idle timeout");
-                events?.close();
-              }
-            })
-            .catch(() => {
-              /* orchestrator unreachable; SSE will auto-retry */
-            });
-        };
-      } catch (err) {
-        if (!cancelled) applyStatus("error", err instanceof Error ? err.message : String(err));
+        if (result.status === "error") {
+          applyStatus("error", result.error);
+          return;
+        }
+        if (result.status === "ready") {
+          setSession({
+            sandboxId: result.sandboxId,
+            editorUrl: result.editorUrl,
+            simUrl: result.simUrl,
+            halsimwsUrl: result.halsimwsUrl,
+            expiresAt: result.expiresAt,
+          });
+          applyStatus("ready");
+          return;
+        }
+        // status === "starting" — wait and retry (Sandbox.getOrCreate is idempotent).
+        await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS));
+      }
+      if (!cancelled) {
+        applyStatus("error", "workbench took too long to start — please retry");
       }
     }
 
     void attach();
     return () => {
       cancelled = true;
-      events?.close();
     };
-  }, [lessonId, studentId, authToken, reconnectNonce, applyStatus]);
+  }, [lessonId, studentId, reconnectNonce, applyStatus]);
 
   // --- 2) Mirror lifecycle into the shared WorkspaceSnapshot (AI-assistant bridge). ---
   React.useEffect(() => {
@@ -220,8 +178,7 @@ export function WpilibWorkbench({
 
     const connect = () => {
       if (closed) return;
-      const url = `${toWs(ORCH_BASE)}${session.halsimwsPath}`;
-      ws = new WebSocket(url);
+      ws = new WebSocket(session.halsimwsUrl);
 
       ws.onopen = () => {
         setSim((s) => ({ ...s, connected: true }));
@@ -253,6 +210,18 @@ export function WpilibWorkbench({
       ws?.close();
     };
   }, [mode, status, session, expired, lessonId]);
+
+  // --- 4) Sandbox lifetime: flag as expired once past its reported expiresAt. ---
+  React.useEffect(() => {
+    if (status !== "ready" || !session) return;
+    const msLeft = session.expiresAt - Date.now();
+    if (msLeft <= 0) {
+      setExpired(true);
+      return;
+    }
+    const t = setTimeout(() => setExpired(true), msLeft);
+    return () => clearTimeout(t);
+  }, [status, session]);
 
   const reconnect = React.useCallback(() => {
     setSim({ connected: false, frameCount: 0, recent: [] });
@@ -328,9 +297,9 @@ export function WpilibWorkbench({
         {session && status === "ready" && !expired ? (
           <>
             <iframe
-              key={session.token}
+              key={session.sandboxId}
               title={`WPILib code-server — ${lessonId}`}
-              src={`${ORCH_BASE}${session.iframeUrl}`}
+              src={session.editorUrl}
               className={
                 "h-full min-h-[360px] w-full border-0" +
                 (showSim && activeTab !== "editor" ? " hidden" : "")
@@ -352,9 +321,9 @@ export function WpilibWorkbench({
                   </p>
                 ) : null}
                 <iframe
-                  key={`${session.token}-vnc`}
+                  key={`${session.sandboxId}-vnc`}
                   title={`WPILib Sim GUI — ${lessonId}`}
-                  src={`${ORCH_BASE}${session.vncUrl}`}
+                  src={session.simUrl}
                   className="h-full min-h-[300px] w-full flex-1 border-0"
                   allow="clipboard-read; clipboard-write"
                   sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
@@ -444,9 +413,9 @@ function Overlay({
   }
   const msg =
     status === "error"
-      ? "Could not start your workbench. Check the orchestrator, or ask your mentor."
+      ? "Could not start your workbench. Please retry, or ask your mentor."
       : status === "queued"
-        ? "Queued — waiting for a free workbench slot…"
+        ? "Queued — preparing your workbench…"
         : "Starting your workbench (first start warms up in a few seconds)…";
   return (
     <div className="flex h-full min-h-[360px] flex-col items-center justify-center gap-3 p-6 text-center">
