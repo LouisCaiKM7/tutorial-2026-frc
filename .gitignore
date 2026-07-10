@@ -23,3 +23,5 @@ yarn-error.log*
 # Misc project scratch
 .claude/settings.local.json
 .claude/worktrees/
+.vercel
+.env*

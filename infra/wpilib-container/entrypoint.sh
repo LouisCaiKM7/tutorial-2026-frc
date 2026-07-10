@@ -1,9 +1,30 @@
 #!/usr/bin/env bash
 # Container entrypoint: start code-server bound to all interfaces on 8080, opened
-# on the requested lesson's pre-baked project. The orchestrator (not code-server)
-# owns auth: this port is only ever reached through the orchestrator's
-# token-checked reverse proxy, never exposed directly — hence --auth none.
+# on the requested lesson's pre-baked project. code-server itself owns no auth
+# (--auth none) because each Vercel Sandbox session is its own isolated microVM —
+# only the student who created it (via the same-origin /api/workbench-session
+# route) ever receives its URL; there's no shared host in front of it to add auth
+# to (see ARCHITECTURE.md §4). Vercel Sandbox does NOT run this as a Docker
+# ENTRYPOINT for custom images — app/api/workbench-session explicitly
+# `runCommand()`s this script (detached) after the sandbox is created/resumed.
+# `docker run` (ad hoc local testing, see infra/wpilib-container/README.md) is the
+# one path where Docker's own ENTRYPOINT mechanism actually invokes this file.
 set -euo pipefail
+
+# --- reassemble any ~/.gradle files that partition-gradle-cache.sh byte-split at
+# image-build time (a single file too large for one Vercel Container Registry
+# layer, e.g. a big native .so an artifact transform produces as one opaque blob —
+# see that script's header). Must happen before anything touches ~/.gradle.
+GRADLE_HOME="${HOME}/.gradle"
+if [ -d "$GRADLE_HOME" ]; then
+  find "$GRADLE_HOME" -name '*.gscsplit' 2>/dev/null \
+    | sed -E 's/\.[0-9]{3}\.gscsplit$//' \
+    | sort -u \
+    | while IFS= read -r base; do
+        cat "$base".*.gscsplit > "$base"
+        rm -f "$base".*.gscsplit
+      done
+fi
 
 # --- headless X display for the WPILib Sim GUI (Glass/ImGui), captured over VNC
 # and streamed to the browser via noVNC/websockify (0.0.0.0:6080 so Docker's port

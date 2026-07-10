@@ -1,9 +1,11 @@
 # wpilib-container — production WPILib lesson image
 
-The per-student `code-server` container for the FRC WPILib tutorial. One running container
-per active `(student, lesson)` session; the [orchestrator](../../services/wpilib-orchestrator)
-starts/stops them and proxies traffic. This is the **production** image — distinct from the
-throwaway [`infra/wpilib-spike`](../wpilib-spike) that validated the approach on Day 0.
+The per-student `code-server` container for the FRC WPILib tutorial. Pushed to **Vercel
+Container Registry (VCR)**; `app/api/workbench-session` boots one **Vercel Sandbox**
+microVM from it per active `(student, lesson)` session on demand (see `ARCHITECTURE.md`
+§4/§9) — there is no separate orchestrator service or VPS anymore. This is the
+**production** image — distinct from the throwaway [`infra/wpilib-spike`](../wpilib-spike)
+that validated the approach on Day 0.
 
 ## What's baked in
 
@@ -49,7 +51,34 @@ full WPILib/Phoenix6/AdvantageKit dependency sets for `build` and `simulateJava`
 `warm-cache.sh` step prints a per-lesson `BUILD OK/FAIL` report and a `SIMWARM OK` line near the
 end of the build log; lesson `01` failing to build fails the whole image on purpose.
 
-## Run one container by hand (for testing without the orchestrator)
+This Dockerfile is a **multi-stage build** (`base` → `builder` → `runtime`) purely so the
+warmed `~/.gradle` cache can be pushed to Vercel Container Registry: VCR rejects any single
+compressed image layer over 500 MB, so `scripts/partition-gradle-cache.sh` repacks that
+~1.3 GB cache into several size-capped `COPY` layers in the `runtime` stage instead of one
+big `RUN` layer. Only `runtime` — the last stage — is what gets tagged/pushed; `docker
+build -t wpilib-lesson:latest` (no `--target`) already builds it, since it's the final
+stage by default.
+
+## Push to Vercel Container Registry
+
+```bash
+vercel link                              # one-time, links this repo to your Vercel project
+vercel env pull .env.local && source .env.local
+printf '%s' "$VERCEL_OIDC_TOKEN" | docker login vcr.vercel.com --username oidc --password-stdin
+
+docker buildx build --platform linux/amd64 \
+  --build-arg WPILIB_PROXY=http://host.docker.internal:15236 \
+  --output "type=image,name=vcr.vercel.com/<team-slug>/<project-slug>/wpilib-lesson:latest,push=true,oci-mediatypes=true,compression=zstd,compression-level=3,force-compression=true" \
+  infra/wpilib-container
+```
+
+`app/api/workbench-session` (via `WPILIB_SANDBOX_IMAGE`, default `wpilib-lesson:latest`)
+resolves the bare repository name against VCR for whichever Vercel project it's deployed
+in — no need to hardcode the team/project slug there. See
+[Vercel Container Registry docs](https://vercel.com/docs/container-registry) and
+[Sandbox custom images](https://vercel.com/docs/sandbox/concepts/images).
+
+## Run one container by hand (local testing, outside Sandbox)
 
 ```bash
 docker run --rm -e LESSON_ID=02-closed-loop-control -p 8080:8080 -p 3300:3300 wpilib-lesson:latest
@@ -59,11 +88,16 @@ docker run --rm -e LESSON_ID=02-closed-loop-control -p 8080:8080 -p 3300:3300 wp
 ```
 
 `LESSON_ID` selects which pre-baked project opens (`01-wpilib-structure` …
-`05-vision-pose-estimation`); it defaults to lesson 01.
+`05-vision-pose-estimation`); it defaults to lesson 01. Note: Vercel Sandbox does **not**
+run this image's `ENTRYPOINT` — `app/api/workbench-session` explicitly `runCommand()`s
+`entrypoint.sh` after the sandbox is created/resumed. `docker run` (which does honor
+`ENTRYPOINT`) is only for ad hoc local testing of the image itself.
 
-> Auth: the container runs code-server with `--auth none` on purpose. It is only ever reached
-> through the orchestrator's token-checked reverse proxy, never exposed directly. Do not publish
-> port 8080 to a public interface.
+> Auth: the container runs code-server with `--auth none` on purpose — this is safe under
+> Sandbox because each session is its own isolated microVM with a per-port URL that only
+> the student who created it (via the same-origin session route) receives; there is no
+> shared host or reverse proxy in front of it to add auth to. Do not publish port 8080 to
+> a public interface when running the image any other way (e.g. `docker run` above).
 
 ## What was intentionally simplified / deferred
 
@@ -86,6 +120,7 @@ distinct scaffolds. What that means here:
 
 ## Pre-class checklist (mentor)
 
-See [`../../services/wpilib-orchestrator/README.md`](../../services/wpilib-orchestrator/README.md#classroom-deployment)
-for the full deployment + pre-class checklist (pre-build the image, load-test with the real
-student count, keep the local-install fallback available).
+See `ARCHITECTURE.md` §4 ("What must happen before class") for the full checklist: push a
+current image to VCR (above), confirm the deployed Vercel project's Sandbox
+credentials/plan limits cover the expected student count (not yet load-tested at 10+
+concurrent sandboxes), and keep the local-install fallback available.

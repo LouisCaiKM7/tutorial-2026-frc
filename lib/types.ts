@@ -83,8 +83,6 @@ export interface WpilibWorkbenchProps {
   studentId: string;
   /** Controls whether the telemetry panel renders. */
   mode: "editor" | "editor+sim";
-  /** Short-lived, backend-issued — never a bare guessable session id. */
-  authToken?: string;
   onStatusChange?: (status: WpilibWorkbenchStatus) => void;
   onError?: (reason: string) => void;
   className?: string;

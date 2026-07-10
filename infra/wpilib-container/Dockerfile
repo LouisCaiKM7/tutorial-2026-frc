@@ -17,8 +17,19 @@
 #     --build-arg WPILIB_PROXY=http://host.docker.internal:15236 \
 #     -t wpilib-lesson:latest infra/wpilib-container
 # On a normal (non-proxied) network, omit --build-arg WPILIB_PROXY.
+#
+# Multi-stage (`base` -> `builder` -> `runtime`, see the stage comments below): only
+# `runtime` is what gets tagged/pushed. This split exists solely so the warmed
+# ~/.gradle cache (~1.3 GB) can be re-layered as several small COPY layers instead of
+# one big RUN layer — Vercel Container Registry (VCR) rejects any single compressed
+# layer over 500 MB. Push to VCR with buildx + zstd compression (per
+# https://vercel.com/docs/container-registry):
+#   docker buildx build --platform linux/amd64 \
+#     --build-arg WPILIB_PROXY=http://host.docker.internal:15236 \
+#     --output "type=image,name=vcr.vercel.com/<team-slug>/<project-slug>/wpilib-lesson:latest,push=true,oci-mediatypes=true,compression=zstd,compression-level=3,force-compression=true" \
+#     infra/wpilib-container
 
-FROM eclipse-temurin:17-jdk-jammy
+FROM eclipse-temurin:17-jdk-jammy AS base
 
 # --- build-time proxy (China network); cleared before runtime at the bottom ---
 # apt goes DIRECT to the Tsinghua mirror below (mainland-hosted, in NO_PROXY) instead
@@ -77,6 +88,18 @@ RUN code-server --install-extension wpilibsuite.vscode-wpilib \
 COPY --chown=coder:coder config/code-server-user-settings.json \
      /home/coder/.local/share/code-server/User/settings.json
 
+# ============================================================================
+# `builder`: assembles the 5 lesson projects and warms their Gradle caches.
+# Split into its own stage (rather than continuing the `base` stage inline)
+# purely so the `runtime` stage below can re-layer the resulting ~1.3 GB
+# ~/.gradle cache as several small COPY layers instead of one big RUN layer —
+# Vercel Container Registry rejects any single compressed layer over 500 MB
+# (see partition-gradle-cache.sh). This stage's own instructions are unchanged
+# from the single-stage version of this Dockerfile, so the image-layer cache
+# for the actual (slow, network-bound) assemble+warm step is unaffected.
+# ============================================================================
+FROM base AS builder
+
 # --- lesson template sources + build scripts ---
 COPY --chown=coder:coder template-base /home/coder/staging/template-base
 COPY --chown=coder:coder lessons       /home/coder/staging/lessons
@@ -101,8 +124,57 @@ RUN ok=0; for i in 1 2 3 4 5; do \
     done; \
     [ "$ok" = "1" ]
 
-# --- clear proxy + build-only GRADLE_OPTS so the runtime image is network-portable ---
-ENV HTTP_PROXY= HTTPS_PROXY= http_proxy= https_proxy= GRADLE_OPTS=
+# --- repack ~/.gradle into N size-capped, VCR-safe partitions (see script header) ---
+# Deliberately NOT under scripts/ (COPY'd in bulk above, before the expensive
+# assemble+warm-cache RUN): keeping this script in its own late-scripts/ source dir
+# means editing it only invalidates this cheap, offline COPY+RUN pair, not the
+# network-bound step above.
+COPY --chown=coder:coder late-scripts/partition-gradle-cache.sh /home/coder/staging/late-scripts/
+RUN bash /home/coder/staging/late-scripts/partition-gradle-cache.sh
+
+# ============================================================================
+# `runtime`: the image that actually gets tagged/pushed. Starts fresh from
+# `base` (code-server + extensions + Java, no staging/.gradle cruft) and layers
+# the builder's output back on in size-capped pieces so no single layer trips
+# VCR's 500 MB compressed-layer limit. `base`'s layers are identical to the
+# single-stage build this replaced, so they're served from the existing local
+# build cache — only the COPY layers below are new.
+# ============================================================================
+FROM base AS runtime
+
+COPY --chown=coder:coder --from=builder /home/coder/gradle-partitions/part-1/ /home/coder/.gradle/
+COPY --chown=coder:coder --from=builder /home/coder/gradle-partitions/part-2/ /home/coder/.gradle/
+COPY --chown=coder:coder --from=builder /home/coder/gradle-partitions/part-3/ /home/coder/.gradle/
+COPY --chown=coder:coder --from=builder /home/coder/gradle-partitions/part-4/ /home/coder/.gradle/
+COPY --chown=coder:coder --from=builder /home/coder/gradle-partitions/part-5/ /home/coder/.gradle/
+COPY --chown=coder:coder --from=builder /home/coder/gradle-partitions/part-6/ /home/coder/.gradle/
+COPY --chown=coder:coder --from=builder /home/coder/gradle-partitions/part-7/ /home/coder/.gradle/
+COPY --chown=coder:coder --from=builder /home/coder/gradle-partitions/part-8/ /home/coder/.gradle/
+COPY --chown=coder:coder --from=builder /home/coder/gradle-partitions/part-9/ /home/coder/.gradle/
+COPY --chown=coder:coder --from=builder /home/coder/gradle-partitions/part-10/ /home/coder/.gradle/
+COPY --chown=coder:coder --from=builder /home/coder/gradle-partitions/part-11/ /home/coder/.gradle/
+COPY --chown=coder:coder --from=builder /home/coder/gradle-partitions/part-12/ /home/coder/.gradle/
+COPY --chown=coder:coder --from=builder /home/coder/gradle-partitions/part-13/ /home/coder/.gradle/
+COPY --chown=coder:coder --from=builder /home/coder/gradle-partitions/part-14/ /home/coder/.gradle/
+COPY --chown=coder:coder --from=builder /home/coder/gradle-partitions/part-15/ /home/coder/.gradle/
+COPY --chown=coder:coder --from=builder /home/coder/gradle-partitions/part-16/ /home/coder/.gradle/
+COPY --chown=coder:coder --from=builder /home/coder/gradle-partitions/part-17/ /home/coder/.gradle/
+COPY --chown=coder:coder --from=builder /home/coder/gradle-partitions/part-18/ /home/coder/.gradle/
+COPY --chown=coder:coder --from=builder /home/coder/gradle-partitions/part-19/ /home/coder/.gradle/
+COPY --chown=coder:coder --from=builder /home/coder/gradle-partitions/part-20/ /home/coder/.gradle/
+COPY --chown=coder:coder --from=builder /home/coder/gradle-partitions/part-21/ /home/coder/.gradle/
+COPY --chown=coder:coder --from=builder /home/coder/gradle-partitions/part-22/ /home/coder/.gradle/
+COPY --chown=coder:coder --from=builder /home/coder/gradle-partitions/part-23/ /home/coder/.gradle/
+COPY --chown=coder:coder --from=builder /home/coder/gradle-partitions/part-24/ /home/coder/.gradle/
+COPY --chown=coder:coder --from=builder /home/coder/gradle-partitions/part-25/ /home/coder/.gradle/
+COPY --chown=coder:coder --from=builder /home/coder/gradle-partitions/part-26/ /home/coder/.gradle/
+COPY --chown=coder:coder --from=builder /home/coder/gradle-partitions/part-27/ /home/coder/.gradle/
+COPY --chown=coder:coder --from=builder /home/coder/gradle-partitions/part-28/ /home/coder/.gradle/
+COPY --chown=coder:coder --from=builder /home/coder/gradle-partitions/part-29/ /home/coder/.gradle/
+COPY --chown=coder:coder --from=builder /home/coder/gradle-partitions/part-30/ /home/coder/.gradle/
+COPY --chown=coder:coder --from=builder /home/coder/gradle-partitions/part-31/ /home/coder/.gradle/
+COPY --chown=coder:coder --from=builder /home/coder/gradle-partitions/part-32/ /home/coder/.gradle/
+COPY --chown=coder:coder --from=builder /home/coder/lessons /home/coder/lessons
 
 COPY --chown=coder:coder entrypoint.sh /home/coder/entrypoint.sh
 
@@ -110,5 +182,7 @@ COPY --chown=coder:coder entrypoint.sh /home/coder/entrypoint.sh
 EXPOSE 8080
 # HALSimWS (only listens while a simulation is running)
 EXPOSE 3300
+# noVNC (Sim GUI), only listens while a simulation is running
+EXPOSE 6080
 
 ENTRYPOINT ["bash", "/home/coder/entrypoint.sh"]
