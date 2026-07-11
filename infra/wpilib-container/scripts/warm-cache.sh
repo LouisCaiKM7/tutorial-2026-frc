@@ -55,6 +55,29 @@ echo "========================================================="
 
 # Drop Gradle build outputs (bin/, build/) to keep the image smaller — only the
 # dependency CACHES (~/.gradle, ~/wpilib) need to persist, not compiled classes.
+#
+# EXCEPT build/generated: this is where AdvantageKit's @AutoLog annotation processor
+# writes e.g. RollerIOInputsAutoLogged.java (see build.gradle's `annotationProcessor
+# "org.littletonrobotics.akit:akit-autolog:..."` line). It's tiny (a handful of small
+# .java files) but load-bearing — without it on disk, the Java language server (redhat.java)
+# shows "cannot be resolved to a type" on every *IOInputsAutoLogged reference the moment a
+# student opens the project, since it doesn't run a full Gradle build on its own. Stash it
+# aside before the wipe, then restore it.
+for L in "$DEST"/*/ ; do
+  gensrc="${L}build/generated"
+  if [ -d "$gensrc" ]; then
+    mkdir -p /tmp/keep-generated
+    mv "$gensrc" "/tmp/keep-generated/$(basename "$L")"
+  fi
+done
 find "$DEST" -type d \( -name build -o -name bin \) -prune -exec rm -rf {} + 2>/dev/null || true
+for L in "$DEST"/*/ ; do
+  kept="/tmp/keep-generated/$(basename "$L")"
+  if [ -d "$kept" ]; then
+    mkdir -p "${L}build"
+    mv "$kept" "${L}build/generated"
+  fi
+done
+rm -rf /tmp/keep-generated
 
 [ "$overall_ok" = "1" ]
